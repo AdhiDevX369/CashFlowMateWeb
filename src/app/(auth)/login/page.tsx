@@ -101,6 +101,15 @@ function LoginFormInner() {
         <Lock className="w-4 h-4" aria-hidden="true" />
         {isPending ? "Signing in..." : "Sign in to CashFlowMate"}
       </button>
+
+      <div className="text-right">
+        <Link
+          href="/forgot-password"
+          className="text-xs font-medium text-[var(--text-muted)] hover:text-[var(--brand)] hover:underline"
+        >
+          Forgot your password?
+        </Link>
+      </div>
     </form>
   );
 }
