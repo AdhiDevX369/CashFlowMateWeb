@@ -4,8 +4,17 @@ const publicEnvSchema = z.object({
   NEXT_PUBLIC_APP_URL: z.string().url().default("http://localhost:3000"),
   NEXT_PUBLIC_APP_NAME: z.string().min(1).default("CashFlowMate"),
   NEXT_PUBLIC_DEFAULT_CURRENCY: z.string().min(3).max(3).default("LKR"),
-  NEXT_PUBLIC_SUPABASE_URL: z.string().url(),
-  NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: z.string().min(10),
+  NEXT_PUBLIC_SUPABASE_URL: z
+    .string()
+    .url(
+      "Missing NEXT_PUBLIC_SUPABASE_URL in Vercel / .env Environment Variables."
+    ),
+  NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: z
+    .string()
+    .min(
+      10,
+      "Missing NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY (or NEXT_PUBLIC_SUPABASE_ANON_KEY) in Environment Variables."
+    ),
 });
 
 const serverEnvSchema = publicEnvSchema.extend({
@@ -13,7 +22,12 @@ const serverEnvSchema = publicEnvSchema.extend({
   SUPABASE_PUBLISHABLE_KEY: z.string().min(10).optional(),
   SUPABASE_SECRET_KEY: z.string().min(10).optional(),
   SUPABASE_JWKS_URL: z.string().url().optional(),
-  DBURI: z.string().min(10),
+  DBURI: z
+    .string()
+    .min(
+      10,
+      "Missing DBURI (or DATABASE_URL / POSTGRES_URL) in Vercel Project Settings -> Environment Variables."
+    ),
   OPENROUTER_API_KEY: z.string().min(10).optional(),
   OPENROUTER_BASE_URL: z.string().url().default("https://openrouter.ai/api/v1"),
   OPENROUTER_CHAT_MODEL: z.string().min(1).default("google/gemini-3.5-flash"),
@@ -26,8 +40,9 @@ const serverEnvSchema = publicEnvSchema.extend({
 });
 
 function resolveAppUrl(): string {
-  if (process.env.NEXT_PUBLIC_APP_URL) {
-    return process.env.NEXT_PUBLIC_APP_URL;
+  const raw = process.env.NEXT_PUBLIC_APP_URL?.trim();
+  if (raw) {
+    return raw.startsWith("http") ? raw : `https://${raw}`;
   }
   if (process.env.VERCEL_PROJECT_PRODUCTION_URL) {
     return `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`;
@@ -38,16 +53,46 @@ function resolveAppUrl(): string {
   return "http://localhost:3000";
 }
 
+function resolveDatabaseUri(): string {
+  return (
+    process.env.DBURI ||
+    process.env.DATABASE_URL ||
+    process.env.POSTGRES_URL ||
+    process.env.POSTGRES_PRISMA_URL ||
+    process.env.POSTGRES_URL_NON_POOLING ||
+    process.env.SUPABASE_DB_URL ||
+    process.env.DIRECT_URL ||
+    ""
+  ).trim();
+}
+
+function resolveSupabaseUrl(): string | undefined {
+  return (
+    process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL
+  )?.trim();
+}
+
+function resolveSupabasePublicKey(): string | undefined {
+  return (
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
+    process.env.SUPABASE_PUBLISHABLE_KEY ||
+    process.env.SUPABASE_ANON_KEY
+  )?.trim();
+}
+
+export function hasSupabasePublicConfig(): boolean {
+  return Boolean(resolveSupabaseUrl() && resolveSupabasePublicKey());
+}
+
 export function getPublicEnv() {
   return publicEnvSchema.parse({
     NEXT_PUBLIC_APP_URL: resolveAppUrl(),
     NEXT_PUBLIC_APP_NAME: process.env.NEXT_PUBLIC_APP_NAME || "CashFlowMate",
     NEXT_PUBLIC_DEFAULT_CURRENCY:
       process.env.NEXT_PUBLIC_DEFAULT_CURRENCY || "LKR",
-    NEXT_PUBLIC_SUPABASE_URL: process.env.NEXT_PUBLIC_SUPABASE_URL,
-    NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:
-      process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
+    NEXT_PUBLIC_SUPABASE_URL: resolveSupabaseUrl(),
+    NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: resolveSupabasePublicKey(),
   });
 }
 
@@ -61,33 +106,22 @@ export function getServerEnv() {
     NEXT_PUBLIC_APP_NAME: process.env.NEXT_PUBLIC_APP_NAME || "CashFlowMate",
     NEXT_PUBLIC_DEFAULT_CURRENCY:
       process.env.NEXT_PUBLIC_DEFAULT_CURRENCY || "LKR",
-    NEXT_PUBLIC_SUPABASE_URL:
-      process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL,
-    NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:
-      process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
-      process.env.SUPABASE_PUBLISHABLE_KEY,
-    SUPABASE_URL:
-      process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL,
-    SUPABASE_PUBLISHABLE_KEY:
-      process.env.SUPABASE_PUBLISHABLE_KEY ||
-      process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
-    SUPABASE_SECRET_KEY:
-      process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY,
-    SUPABASE_JWKS_URL: process.env.SUPABASE_JWKS_URL,
-    DBURI:
-      process.env.DATABASE_URL ||
-      process.env.DBURI ||
-      process.env.DIRECT_URL ||
-      "",
-    OPENROUTER_API_KEY: process.env.OPENROUTER_API_KEY,
+    NEXT_PUBLIC_SUPABASE_URL: resolveSupabaseUrl(),
+    NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: resolveSupabasePublicKey(),
+    SUPABASE_URL: resolveSupabaseUrl(),
+    SUPABASE_PUBLISHABLE_KEY: resolveSupabasePublicKey(),
+    SUPABASE_SECRET_KEY: (
+      process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY
+    )?.trim(),
+    SUPABASE_JWKS_URL: process.env.SUPABASE_JWKS_URL?.trim(),
+    DBURI: resolveDatabaseUri(),
+    OPENROUTER_API_KEY: process.env.OPENROUTER_API_KEY?.trim() || undefined,
     OPENROUTER_BASE_URL:
-      process.env.OPENROUTER_BASE_URL || "https://openrouter.ai/api/v1",
+      process.env.OPENROUTER_BASE_URL?.trim() || "https://openrouter.ai/api/v1",
     OPENROUTER_CHAT_MODEL:
-      process.env.OPENROUTER_CHAT_MODEL || "google/gemini-3.5-flash",
+      process.env.OPENROUTER_CHAT_MODEL?.trim() || "google/gemini-3.5-flash",
     OPENROUTER_EMBEDDING_MODEL:
-      process.env.OPENROUTER_EMBEDDING_MODEL ||
+      process.env.OPENROUTER_EMBEDDING_MODEL?.trim() ||
       "openai/text-embedding-3-small",
     AI_RATE_LIMIT_PER_HOUR: process.env.AI_RATE_LIMIT_PER_HOUR || "30",
     AI_PROMPT_VERSION: process.env.AI_PROMPT_VERSION || "v1.0.0",

@@ -1,11 +1,11 @@
 import "server-only";
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { cookies } from "next/headers";
-import { getServerEnv } from "@/env";
+import { getPublicEnv, hasSupabasePublicConfig } from "@/env";
 
 export async function createSupabaseServerClient() {
   const cookieStore = await cookies();
-  const env = getServerEnv();
+  const env = getPublicEnv();
 
   return createServerClient(
     env.NEXT_PUBLIC_SUPABASE_URL,
@@ -40,14 +40,22 @@ export async function createSupabaseServerClient() {
 }
 
 export async function requireAuthenticatedUser() {
-  const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-    error,
-  } = await supabase.auth.getUser();
-
-  if (error || !user) {
+  if (!hasSupabasePublicConfig()) {
     return null;
   }
-  return user;
+
+  try {
+    const supabase = await createSupabaseServerClient();
+    const {
+      data: { user },
+      error,
+    } = await supabase.auth.getUser();
+
+    if (error || !user) {
+      return null;
+    }
+    return user;
+  } catch {
+    return null;
+  }
 }

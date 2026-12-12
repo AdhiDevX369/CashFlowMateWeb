@@ -1,4 +1,5 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
+vi.mock("server-only", () => ({}));
 import {
   parseMajorToMinor,
   minorToMajorString,
@@ -142,5 +143,32 @@ describe("Ethical AI PII Redaction Gate", () => {
     expect(res.redactedText).toContain("[REDACTED_EMAIL]");
     expect(res.redactedText).toContain("[REDACTED_ID]");
     expect(res.redactedText).toContain("[REDACTED_ACCOUNT]");
+  });
+});
+
+describe("Vercel Build-Time Import Safety (Lazy DB Singleton)", () => {
+  it("imports /api/ai/advisor/route and /lib/db cleanly even when DBURI is empty at build time", async () => {
+    const prevDbUri = process.env.DBURI;
+    const prevDatabaseUrl = process.env.DATABASE_URL;
+    const prevPostgresUrl = process.env.POSTGRES_URL;
+    try {
+      process.env.DBURI = "";
+      delete process.env.DATABASE_URL;
+      delete process.env.POSTGRES_URL;
+
+      const dbModule = await import("@/lib/db");
+      const advisorRoute = await import("@/app/api/ai/advisor/route");
+
+      expect(dbModule.db).toBeDefined();
+      expect(typeof dbModule.pgClient).toBe("function");
+      expect(typeof advisorRoute.POST).toBe("function");
+      expect(advisorRoute.maxDuration).toBe(30);
+    } finally {
+      if (prevDbUri !== undefined) process.env.DBURI = prevDbUri;
+      if (prevDatabaseUrl !== undefined)
+        process.env.DATABASE_URL = prevDatabaseUrl;
+      if (prevPostgresUrl !== undefined)
+        process.env.POSTGRES_URL = prevPostgresUrl;
+    }
   });
 });
