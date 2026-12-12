@@ -42,7 +42,7 @@ jobs:
 
       - name: Verify Next.js Production Build
         env:
-          NEXT_PUBLIC_APP_URL: "https://cashflowmate.vercel.app"
+          NEXT_PUBLIC_APP_URL: "https://cashflownate.adithyabandara.com"
           NEXT_PUBLIC_APP_NAME: "CashFlowMate"
           NEXT_PUBLIC_DEFAULT_CURRENCY: "LKR"
           NEXT_PUBLIC_SUPABASE_URL: "https://example.supabase.co"

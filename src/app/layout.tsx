@@ -2,6 +2,12 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
+  metadataBase: new URL(
+    (
+      process.env.NEXT_PUBLIC_APP_URL ||
+      "https://cashflownate.adithyabandara.com"
+    ).replace(/\/+$/, "")
+  ),
   title: {
     default: "CashFlowMate — Smart Personal Finance & Ethical AI Advisor",
     template: "%s | CashFlowMate",

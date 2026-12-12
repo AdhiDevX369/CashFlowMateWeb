@@ -40,15 +40,16 @@ const serverEnvSchema = publicEnvSchema.extend({
 });
 
 function resolveAppUrl(): string {
+  const stripSlash = (u: string) => u.replace(/\/+$/, "");
   const raw = process.env.NEXT_PUBLIC_APP_URL?.trim();
   if (raw) {
-    return raw.startsWith("http") ? raw : `https://${raw}`;
+    return stripSlash(raw.startsWith("http") ? raw : `https://${raw}`);
   }
   if (process.env.VERCEL_PROJECT_PRODUCTION_URL) {
-    return `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`;
+    return stripSlash(`https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`);
   }
   if (process.env.VERCEL_URL) {
-    return `https://${process.env.VERCEL_URL}`;
+    return stripSlash(`https://${process.env.VERCEL_URL}`);
   }
   return "http://localhost:3000";
 }

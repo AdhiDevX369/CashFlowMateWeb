@@ -34,6 +34,21 @@ export interface AuthActionState {
   success?: string;
 }
 
+function resolveRequestOrigin(hdrs: Headers): string {
+  const explicitOrigin = hdrs.get("origin");
+  if (explicitOrigin) return explicitOrigin.replace(/\/+$/, "");
+
+  const forwardedHost = hdrs.get("x-forwarded-host");
+  if (forwardedHost) {
+    const proto = hdrs.get("x-forwarded-proto") || "https";
+    return `${proto}://${forwardedHost}`.replace(/\/+$/, "");
+  }
+
+  return (
+    process.env.NEXT_PUBLIC_APP_URL || "https://cashflownate.adithyabandara.com"
+  ).replace(/\/+$/, "");
+}
+
 export async function signInAction(
   _prev: AuthActionState,
   formData: FormData
@@ -85,10 +100,7 @@ export async function signUpAction(
   }
 
   const hdrs = await headers();
-  const origin =
-    hdrs.get("origin") ||
-    process.env.NEXT_PUBLIC_APP_URL ||
-    "http://localhost:3000";
+  const origin = resolveRequestOrigin(hdrs);
 
   const supabase = await createSupabaseServerClient();
   const { data, error } = await supabase.auth.signUp({
@@ -126,10 +138,7 @@ export async function requestPasswordResetAction(
   }
 
   const hdrs = await headers();
-  const origin =
-    hdrs.get("origin") ||
-    process.env.NEXT_PUBLIC_APP_URL ||
-    "http://localhost:3000";
+  const origin = resolveRequestOrigin(hdrs);
 
   const supabase = await createSupabaseServerClient();
   const { error } = await supabase.auth.resetPasswordForEmail(email, {
