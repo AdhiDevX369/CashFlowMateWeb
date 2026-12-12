@@ -1,0 +1,316 @@
+@import "tailwindcss";
+
+/* ==========================================================================
+   CashFlowMate v2 Design System — Modern Web Guidance Compliant
+   - Native color-scheme: light dark + meta synchronization
+   - CSS light-dark() tokens with @media (prefers-color-scheme: dark) fallback
+   - Native <dialog> modal scroll containment
+   - @container responsive data tables
+   - High-contrast :focus-visible accessibility rings & print-ready PDF styles
+   ========================================================================== */
+
+:root {
+  --brand-emerald-light: #2b7563;
+  --brand-emerald-dark: #4fd1b2;
+  --brand-deep-light: #01432d;
+  --brand-deep-dark: #0d3b2e;
+
+  --bg-canvas-light: #f4f7f6;
+  --bg-canvas-dark: #0e1312;
+
+  --bg-surface-light: #ffffff;
+  --bg-surface-dark: #151d1b;
+
+  --bg-muted-light: #eaf0ee;
+  --bg-muted-dark: #1d2725;
+
+  --text-main-light: #13201c;
+  --text-main-dark: #ecf4f1;
+
+  --text-muted-light: #52655f;
+  --text-muted-dark: #9cb0aa;
+
+  --border-subtle-light: #d5e1dd;
+  --border-subtle-dark: #273632;
+
+  /* Fallbacks before light-dark() */
+  --brand: var(--brand-emerald-light);
+  --brand-deep: var(--brand-deep-light);
+  --bg-canvas: var(--bg-canvas-light);
+  --bg-surface: var(--bg-surface-light);
+  --bg-muted: var(--bg-muted-light);
+  --text-main: var(--text-main-light);
+  --text-muted: var(--text-muted-light);
+  --border-subtle: var(--border-subtle-light);
+
+  @media (prefers-color-scheme: dark) {
+    --brand: var(--brand-emerald-dark);
+    --brand-deep: var(--brand-deep-dark);
+    --bg-canvas: var(--bg-canvas-dark);
+    --bg-surface: var(--bg-surface-dark);
+    --bg-muted: var(--bg-muted-dark);
+    --text-main: var(--text-main-dark);
+    --text-muted: var(--text-muted-dark);
+    --border-subtle: var(--border-subtle-dark);
+  }
+
+  @supports (color: light-dark(white, black)) {
+    --brand: light-dark(var(--brand-emerald-light), var(--brand-emerald-dark));
+    --brand-deep: light-dark(var(--brand-deep-light), var(--brand-deep-dark));
+    --bg-canvas: light-dark(var(--bg-canvas-light), var(--bg-canvas-dark));
+    --bg-surface: light-dark(var(--bg-surface-light), var(--bg-surface-dark));
+    --bg-muted: light-dark(var(--bg-muted-light), var(--bg-muted-dark));
+    --text-main: light-dark(var(--text-main-light), var(--text-main-dark));
+    --text-muted: light-dark(var(--text-muted-light), var(--text-muted-dark));
+    --border-subtle: light-dark(
+      var(--border-subtle-light),
+      var(--border-subtle-dark)
+    );
+  }
+
+  color-scheme: light dark;
+  accent-color: var(--brand);
+  scrollbar-color: var(--text-muted) var(--bg-muted);
+
+  &:has(> head > meta[name="color-scheme"][content="dark"]) {
+    color-scheme: dark;
+  }
+
+  &:has(> head > meta[name="color-scheme"][content="light"]) {
+    color-scheme: light;
+  }
+}
+
+body {
+  background-color: var(--bg-canvas);
+  color: var(--text-main);
+  font-family:
+    system-ui,
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    Roboto,
+    sans-serif;
+  line-height: 1.55;
+  min-height: 100dvh;
+}
+
+/* Canonical visually-hidden utility with focus reveal for skip links */
+.visually-hidden:where(:not(:focus-within, :active)) {
+  position: absolute !important;
+  clip-path: inset(50%) !important;
+  overflow: hidden !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  white-space: nowrap !important;
+}
+
+.skip-link:focus {
+  position: fixed;
+  inset-block-start: 0.75rem;
+  inset-inline-start: 0.75rem;
+  z-index: 9999;
+  background: var(--brand);
+  color: #ffffff;
+  padding: 0.65rem 1.1rem;
+  border-radius: 0.5rem;
+  font-weight: 600;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+}
+
+/* Accessible focus-visible indicators */
+:where(a, button, input, select, textarea, summary, [tabindex="0"]):focus-visible {
+  outline: 3px solid var(--brand);
+  outline-offset: 2px;
+}
+
+/* Coarse pointer touch target sizing (>= 48px) */
+@media (pointer: coarse) {
+  :where(input, select, button.touch-target) {
+    min-height: 48px;
+  }
+}
+
+/* Native <dialog> modal rules (Modern Web Guidance Dialog Rule 1) */
+dialog:modal {
+  overscroll-behavior: contain;
+  background: var(--bg-surface);
+  color: var(--text-main);
+  border: 1px solid var(--border-subtle);
+  border-radius: 1rem;
+  padding: 0;
+  max-width: min(34rem, calc(100dvw - 1.5rem));
+  width: 100%;
+  margin: auto;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
+}
+
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background: rgba(8, 15, 13, 0.62);
+  backdrop-filter: blur(3px);
+}
+
+/* Responsive @container data table (Modern Web Guidance responsive-table) */
+.table-wrapper {
+  overflow-x: auto;
+  max-inline-size: 100%;
+  container-type: inline-size;
+  border-radius: 0.875rem;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+}
+
+.cfm-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  text-align: left;
+  font-size: 0.9rem;
+}
+
+.cfm-table thead {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  background: var(--bg-muted);
+}
+
+.cfm-table th,
+.cfm-table td {
+  padding: 0.85rem 1rem;
+  border-block-end: 1px solid var(--border-subtle);
+  vertical-align: middle;
+}
+
+.cfm-table tbody tr:last-child th,
+.cfm-table tbody tr:last-child td {
+  border-block-end: 0;
+}
+
+@container (width < 620px) {
+  .cfm-table,
+  .cfm-table thead,
+  .cfm-table tbody,
+  .cfm-table tr,
+  .cfm-table th,
+  .cfm-table td {
+    display: block;
+  }
+
+  .cfm-table thead {
+    display: none;
+  }
+
+  .cfm-table tbody tr {
+    padding: 0.75rem;
+    border-block-end: 1px solid var(--border-subtle);
+  }
+
+  .cfm-table tbody th,
+  .cfm-table tbody td {
+    border-block-end: 0;
+    padding: 0.35rem 0.5rem;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.75rem;
+  }
+
+  .cfm-table tbody td[data-label]::before {
+    content: attr(data-label) ": ";
+    font-weight: 600;
+    color: var(--text-muted);
+    font-size: 0.8rem;
+  }
+}
+
+/* Surface helpers */
+.cfm-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 1rem;
+}
+
+.cfm-input {
+  width: 100%;
+  background: var(--bg-canvas);
+  color: var(--text-main);
+  border: 1px solid var(--border-subtle);
+  border-radius: 0.65rem;
+  padding: 0.625rem 0.85rem;
+  font: inherit;
+  font-size: max(1rem, 0.95rem);
+  min-height: 44px;
+}
+
+.cfm-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  background: #2b7563;
+  color: #ffffff;
+  font-weight: 600;
+  padding: 0.65rem 1.15rem;
+  border-radius: 0.65rem;
+  min-height: 44px;
+  cursor: pointer;
+  transition: opacity 150ms ease;
+}
+
+.cfm-btn-primary:hover {
+  opacity: 0.92;
+}
+
+.cfm-btn-primary:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.cfm-btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  background: var(--bg-muted);
+  color: var(--text-main);
+  border: 1px solid var(--border-subtle);
+  font-weight: 500;
+  padding: 0.6rem 1rem;
+  border-radius: 0.65rem;
+  min-height: 44px;
+  cursor: pointer;
+}
+
+.cfm-btn-secondary:hover {
+  border-color: var(--brand);
+}
+
+/* Vector-crisp Financial Statement PDF Print Layout */
+@media print {
+  .no-print {
+    display: none !important;
+  }
+
+  :root {
+    color-scheme: light !important;
+  }
+
+  body {
+    background: #ffffff !important;
+    color: #111827 !important;
+  }
+
+  .print-sheet {
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    width: 100% !important;
+  }
+}

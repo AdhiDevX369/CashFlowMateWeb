@@ -1,0 +1,46 @@
+name: CashFlowMate CD (Database Migration & Vercel Deploy)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  migrate-and-deploy:
+    name: Apply Supabase Migrations & Deploy
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run test suite before deployment
+        run: npm test
+
+      - name: Apply PostgreSQL + pgvector + RLS Migrations
+        if: ${{ secrets.DBURI != '' }}
+        env:
+          DBURI: ${{ secrets.DBURI }}
+        run: npm run db:migrate
+
+      - name: Deploy to Vercel Production (Optional CLI Flow)
+        if: ${{ secrets.VERCEL_TOKEN != '' && secrets.VERCEL_PROJECT_ID != '' && secrets.VERCEL_ORG_ID != '' }}
+        env:
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: |
+          npx --yes vercel@latest pull --yes --environment=production --token=${{ secrets.VERCEL_TOKEN }}
+          npx --yes vercel@latest build --prod --token=${{ secrets.VERCEL_TOKEN }}
+          npx --yes vercel@latest deploy --prebuilt --prod --token=${{ secrets.VERCEL_TOKEN }}

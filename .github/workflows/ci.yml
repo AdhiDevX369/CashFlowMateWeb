@@ -1,0 +1,53 @@
+name: CashFlowMate CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  quality-and-tests:
+    name: Typecheck, Unit Tests & Production Build
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Scan for accidentally committed secrets
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run TypeScript strict check
+        run: npm run typecheck
+
+      - name: Run DSA, Finance Math & Ethical AI PII tests
+        run: npm test
+
+      - name: Verify Next.js Production Build
+        env:
+          NEXT_PUBLIC_APP_URL: "https://cashflowmate.vercel.app"
+          NEXT_PUBLIC_APP_NAME: "CashFlowMate"
+          NEXT_PUBLIC_DEFAULT_CURRENCY: "LKR"
+          NEXT_PUBLIC_SUPABASE_URL: "https://example.supabase.co"
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_ci_placeholder_key_12345"
+          DBURI: "postgresql://postgres:ci_pass@db.example.supabase.co:5432/postgres"
+          OPENROUTER_CHAT_MODEL: "google/gemini-3.5-flash"
+          OPENROUTER_EMBEDDING_MODEL: "openai/text-embedding-3-small"
+        run: npm run build

@@ -1,50 +1,36 @@
-<h1>CASHFLOWMATE</h1>
+# CashFlowMate v2
 
-  <h2>Features</h2>
-  <ul>
-    <li>Set your total budget and define the budget duration.</li>
-    <li>Add expenses with titles and corresponding amounts.</li>
-    <li>Calculate total expenditure and remaining balance.</li>
-    <li>View and manage your list of expenses.</li>
-    <li>Edit or delete expenses as needed.</li>
-  </ul>
+Secure, fully dynamic personal finance management & ethical Small-RAG financial advisor built with **Next.js (App Router + TypeScript)**, **Supabase PostgreSQL (`pgvector` + Row-Level Security)**, **Drizzle ORM**, and **OpenRouter (`google/gemini-3.5-flash`)**.
 
-  <h2>Technologies Used</h2>
-  <ul>
-    <li>HTML</li>
-    <li>CSS</li>
-    <li>JavaScript</li>
-    <li>Firebase (for data storage)</li>
-  </ul>
+## Key Capabilities
+- **Zero-Drift Currency Math:** Stores and computes all monetary figures in 64-bit integer minor units (`BIGINT` cents/satha) with dynamic multi-currency formatting (`LKR`, `USD`, `EUR`, `GBP`, `INR`, `AUD`).
+- **PostgreSQL Row-Level Security (RLS):** Strict tenant isolation (`auth.uid() = user_id`) across `profiles`, `categories`, `budgets`, `transactions`, `monthly_rollups`, `knowledge_chunks`, and `ai_audit_logs`.
+- **Practical DSA & System Design:**
+  - `PrefixSumSeries` (`O(N)` build, `O(1)` range totals & 7d/30d burn-rate velocity)
+  - Sliding-window Z-score spending spike anomaly detection
+  - `BoundedMinHeap` (`O(N log K)`) Top-K category & budget overrun alerts
+  - Composite B-Tree Keyset Cursor Pagination `(user_id, occurred_at DESC, id DESC)`
+  - Database trigger-maintained `monthly_rollups` & transaction idempotency keys
+- **Ethical Small RAG (`google/gemini-3.5-flash`):**
+  - Hybrid `pgvector` HNSW cosine search + PostgreSQL `tsvector` GIN full-text search fused via Reciprocal Rank Fusion (RRF)
+  - SHA-256 content-hash deduplicated embeddings
+  - Local PII redaction gate (emails, phone numbers, NICs, card/account numbers) before OpenRouter API calls
+  - Deterministic math grounding + inspectable `trace_id` provenance drawer + explicit user consent & 1-click AI data erasure
 
-  <h2>Installation</h2>
-  <ol>
-    <li>Clone the repository: <code>git clone https://github.com/AdithyaBandara/CashFlowMateWeb.git</code></li>
-    <li>Navigate to the project directory: <code>cd CashFlowMateWeb</code></li>
-    <li>Open the project in your preferred code editor.</li>
-    <li>Install any necessary dependencies.</li>
-    <li>Set up a Firebase project and configure the necessary Firebase credentials.</li>
-    <li>Run the project locally or deploy it to a web server.</li>
-  </ol>
+## Quick Start
 
-  <h2>Usage</h2>
-  <ol>
-    <li>Open the CASHFLOWMATE application in your web browser.</li>
-    <li>Set your total budget and budget duration.</li>
-    <li>Add expenses by entering a title and corresponding amount.</li>
-    <li>View your financial summary, including total budget, expenses, and balance.</li>
-    <li>Manage your expenses by editing or deleting them.</li>
-    <li>Track your financial situation and make informed spending decisions.</li>
-  </ol>
+```bash
+cp .env.example .env
+npm install
+npm run db:migrate
+npm run dev
+```
 
-  <h2>Contributing</h2>
-  <p>Contributions are welcome! If you find any issues or have suggestions for improvements, please open an issue or submit a pull request.</p>
+## Verification & CI Commands
 
-  <h2>License</h2>
-  <p>This project is licensed under the <a href="LICENSE">MIT License</a>.</p>
-
-  <h2>Acknowledgments</h2>
-  <ul>
-    <li><a href="https://fontawesome.com">Font Awesome</a> for the icons used in the project.</li>
-    <li><a href="https://fonts.google.com">Google Fonts</a> for the Poppins font used in the project.</li>
-  </ul>
+```bash
+npm run typecheck
+npm test
+npm run db:verify
+npm run build
+```
