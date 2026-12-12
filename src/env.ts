@@ -25,10 +25,22 @@ const serverEnvSchema = publicEnvSchema.extend({
   AI_PROMPT_VERSION: z.string().min(1).default("v1.0.0"),
 });
 
+function resolveAppUrl(): string {
+  if (process.env.NEXT_PUBLIC_APP_URL) {
+    return process.env.NEXT_PUBLIC_APP_URL;
+  }
+  if (process.env.VERCEL_PROJECT_PRODUCTION_URL) {
+    return `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`;
+  }
+  if (process.env.VERCEL_URL) {
+    return `https://${process.env.VERCEL_URL}`;
+  }
+  return "http://localhost:3000";
+}
+
 export function getPublicEnv() {
   return publicEnvSchema.parse({
-    NEXT_PUBLIC_APP_URL:
-      process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000",
+    NEXT_PUBLIC_APP_URL: resolveAppUrl(),
     NEXT_PUBLIC_APP_NAME: process.env.NEXT_PUBLIC_APP_NAME || "CashFlowMate",
     NEXT_PUBLIC_DEFAULT_CURRENCY:
       process.env.NEXT_PUBLIC_DEFAULT_CURRENCY || "LKR",
@@ -45,8 +57,7 @@ export function getServerEnv() {
   }
 
   return serverEnvSchema.parse({
-    NEXT_PUBLIC_APP_URL:
-      process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000",
+    NEXT_PUBLIC_APP_URL: resolveAppUrl(),
     NEXT_PUBLIC_APP_NAME: process.env.NEXT_PUBLIC_APP_NAME || "CashFlowMate",
     NEXT_PUBLIC_DEFAULT_CURRENCY:
       process.env.NEXT_PUBLIC_DEFAULT_CURRENCY || "LKR",

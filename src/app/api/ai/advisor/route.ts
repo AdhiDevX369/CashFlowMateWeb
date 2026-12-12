@@ -3,6 +3,8 @@ import { z } from "zod";
 import { requireAuthenticatedUser } from "@/lib/supabase/server";
 import { runEthicalRagAdvisor } from "@/lib/ai/rag-engine";
 
+export const maxDuration = 30;
+
 const requestSchema = z.object({
   question: z
     .string()

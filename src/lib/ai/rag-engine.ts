@@ -291,11 +291,24 @@ export async function runEthicalRagAdvisor(
     );
   }
 
-  // 2. Sliding-Window Rate Limit Gate
+  // 2. Serverless-Safe Sliding-Window Rate Limit Gate (In-memory fast path + PostgreSQL audit index check)
   const rateCheck = getAiRateLimiter().consume(authUser.id);
   if (!rateCheck.allowed) {
     throw new Error(
       `Rate limit reached (${env.AI_RATE_LIMIT_PER_HOUR} requests/hour). Please retry in ${rateCheck.retryAfterSeconds}s.`
+    );
+  }
+
+  const recentHourRows = await pgClient<Array<{ cnt: number }>>`
+    SELECT COUNT(*)::int AS cnt
+    FROM public.ai_audit_logs
+    WHERE user_id = ${authUser.id}::uuid
+      AND created_at > now() - interval '1 hour'
+  `;
+  const usedInLastHour = recentHourRows[0]?.cnt ?? 0;
+  if (usedInLastHour >= env.AI_RATE_LIMIT_PER_HOUR) {
+    throw new Error(
+      `Rate limit reached (${env.AI_RATE_LIMIT_PER_HOUR} requests/hour across serverless instances). Please try again shortly.`
     );
   }
 
