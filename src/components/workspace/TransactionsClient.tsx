@@ -11,10 +11,14 @@ import {
   Upload,
   ChevronRight,
   RotateCcw,
+  Sparkles,
 } from "lucide-react";
 import type { CategoryDTO, TransactionDTO } from "@/lib/finance/queries";
 import { formatCurrency } from "@/lib/finance/money";
-import { deleteTransactionAction } from "@/app/actions/finance";
+import {
+  deleteTransactionAction,
+  renameExistingTransactionTitlesAction,
+} from "@/app/actions/finance";
 import { TransactionDialog } from "./TransactionDialog";
 import { ImportSheetDialog } from "./ImportSheetDialog";
 
@@ -45,6 +49,7 @@ export function TransactionsClient({
   const [importOpen, setImportOpen] = useState(false);
   const [editingTx, setEditingTx] = useState<TransactionDTO | null>(null);
   const [deletingTx, setDeletingTx] = useState<TransactionDTO | null>(null);
+  const [renameMsg, setRenameMsg] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
   const deleteDialogRef = useRef<HTMLDialogElement>(null);
 
@@ -114,10 +119,27 @@ export function TransactionsClient({
           </h1>
           <p className="text-sm text-[var(--text-muted)]">
             Search, add, or import from Excel.
+            {renameMsg ? ` · ${renameMsg}` : ""}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            disabled={isPending || items.length === 0}
+            onClick={() => {
+              setRenameMsg(null);
+              startTransition(async () => {
+                const res = await renameExistingTransactionTitlesAction();
+                setRenameMsg(res.message || res.error || null);
+              });
+            }}
+            className="cfm-btn-secondary text-sm"
+            title="Rename old bank memo titles with AI"
+          >
+            <Sparkles className="w-4 h-4" aria-hidden="true" />
+            {isPending ? "Renaming…" : "Clean names"}
+          </button>
           <button
             type="button"
             onClick={() => setImportOpen(true)}

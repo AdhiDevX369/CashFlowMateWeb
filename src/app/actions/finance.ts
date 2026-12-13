@@ -187,6 +187,83 @@ export async function polishImportTitlesAction(
   return { ok: true, map: Object.fromEntries(polished) };
 }
 
+/**
+ * Rename existing ledger titles (old imports / bank memos) via AI polish.
+ * Original memo is kept in description when empty.
+ */
+export async function renameExistingTransactionTitlesAction(): Promise<
+  ActionResult & { renamed?: number }
+> {
+  const user = await requireAuthenticatedUser();
+  if (!user) return { ok: false, error: "Authentication required." };
+
+  const rows = await db
+    .select({
+      id: transactions.id,
+      title: transactions.title,
+      description: transactions.description,
+    })
+    .from(transactions)
+    .where(eq(transactions.userId, user.id))
+    .limit(500);
+
+  if (rows.length === 0) {
+    return { ok: true, renamed: 0, message: "No transactions to rename." };
+  }
+
+  const needsWork = rows.filter((r) => {
+    const t = r.title;
+    return (
+      t.length > 28 ||
+      /a\/c|bank|plc|incl\.?\s*fee|…|\.{3}\d|people'?s pay|mobile reload|credit card payment/i.test(
+        t
+      )
+    );
+  });
+
+  if (needsWork.length === 0) {
+    return {
+      ok: true,
+      renamed: 0,
+      message: "Titles already look clean.",
+    };
+  }
+
+  const polished = await polishImportTitles(needsWork.map((r) => r.title));
+  let renamed = 0;
+
+  for (const row of needsWork) {
+    const next = (polished.get(row.title) || "").trim().slice(0, 120);
+    if (!next || next === row.title) continue;
+
+    await db
+      .update(transactions)
+      .set({
+        title: next,
+        description: row.description?.trim()
+          ? row.description
+          : row.title.slice(0, 500),
+        updatedAt: new Date(),
+      })
+      .where(
+        and(eq(transactions.id, row.id), eq(transactions.userId, user.id))
+      );
+    renamed += 1;
+  }
+
+  revalidateFinanceViews();
+  await refreshAiAfterMoneyChange(user);
+
+  return {
+    ok: true,
+    renamed,
+    message:
+      renamed > 0
+        ? `Renamed ${renamed} old transaction title${renamed === 1 ? "" : "s"}.`
+        : "No titles needed changes.",
+  };
+}
+
 export async function importTransactionsAction(
   rawRows: unknown
 ): Promise<ActionResult & { imported?: number; skipped?: number }> {
