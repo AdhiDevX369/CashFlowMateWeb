@@ -2,6 +2,7 @@
 
 import { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   ArrowUpRight,
   ArrowDownLeft,
@@ -21,8 +22,18 @@ import { TransactionDialog } from "./TransactionDialog";
 
 const DONUT = ["#e03d3d", "#171717", "#f0c419", "#bdbdbd", "#8a8a8a"];
 
-function monthShort(d: Date) {
-  return d.toLocaleString("en", { month: "short" });
+function shiftYearMonth(ym: string, delta: number): string {
+  const [y, m] = ym.split("-").map(Number);
+  const d = new Date(Date.UTC(y!, (m ?? 1) - 1 + delta, 1));
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+}
+
+function monthTabLabel(ym: string) {
+  const [y, m] = ym.split("-").map(Number);
+  return new Date(Date.UTC(y!, (m ?? 1) - 1, 1)).toLocaleString("en", {
+    month: "short",
+    timeZone: "UTC",
+  });
 }
 
 function dayNum(iso: string) {
@@ -167,10 +178,18 @@ function Donut({
   );
 }
 
-export function DashboardClient({ snapshot }: { snapshot: DashboardSnapshot }) {
+export function DashboardClient({
+  snapshot,
+  activeMonth,
+}: {
+  snapshot: DashboardSnapshot;
+  activeMonth: string;
+}) {
   const { profile, summary } = snapshot;
   const cur = profile.preferredCurrency;
+  const router = useRouter();
   const [isSeeding, startSeed] = useTransition();
+  const [isMonthNav, startMonthNav] = useTransition();
   const [seedMsg, setSeedMsg] = useState<string | null>(null);
   const [editingTx, setEditingTx] = useState<TransactionDTO | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -179,16 +198,27 @@ export function DashboardClient({ snapshot }: { snapshot: DashboardSnapshot }) {
   const firstName = profile.displayName.split(/\s+/)[0] || "there";
   const greeting = greetingForHour(new Date().getHours());
 
-  const months = useMemo(() => {
-    const end = new Date(`${snapshot.periodEnd}T12:00:00`);
-    const list: string[] = [];
-    for (let i = 2; i >= 0; i--) {
-      const d = new Date(end);
-      d.setMonth(d.getMonth() - i);
-      list.push(monthShort(d));
-    }
-    return list;
-  }, [snapshot.periodEnd]);
+  const monthTabs = useMemo(() => {
+    const fromHistory = snapshot.monthlyHistory.map((h) => h.yearMonth);
+    const anchor = /^\d{4}-\d{2}$/.test(activeMonth)
+      ? activeMonth
+      : snapshot.periodStart.slice(0, 7);
+    const trailing = [3, 2, 1, 0].map((i) => shiftYearMonth(anchor, -i));
+    const merged = [...new Set([...fromHistory, ...trailing])].sort();
+    // Keep a compact strip around the active month (up to 4)
+    const idx = merged.indexOf(anchor);
+    if (idx < 0) return trailing;
+    const start = Math.max(0, Math.min(idx - 2, merged.length - 4));
+    return merged.slice(start, start + 4);
+  }, [activeMonth, snapshot.monthlyHistory, snapshot.periodStart]);
+
+  const selectMonth = (ym: string) => {
+    if (ym === activeMonth) return;
+    setActiveBar(null);
+    startMonthNav(() => {
+      router.push(`/dashboard?month=${ym}`);
+    });
+  };
 
   const barData = useMemo(
     () =>
@@ -398,19 +428,23 @@ export function DashboardClient({ snapshot }: { snapshot: DashboardSnapshot }) {
                 {formatCurrency(BigInt(summary.totalExpenseMinorStr), cur)}
               </p>
               <div
-                className="mt-3 flex items-center gap-0.5"
+                className={`mt-3 flex items-center gap-0.5 ${
+                  isMonthNav ? "opacity-60" : ""
+                }`}
                 role="tablist"
                 aria-label="Month"
               >
-                {months.map((m, i) => (
+                {monthTabs.map((ym) => (
                   <button
-                    key={m}
+                    key={ym}
                     type="button"
                     role="tab"
-                    aria-selected={i === months.length - 1}
+                    aria-selected={ym === activeMonth}
+                    disabled={isMonthNav}
+                    onClick={() => selectMonth(ym)}
                     className="cfm-month-tab"
                   >
-                    {m}
+                    {monthTabLabel(ym)}
                   </button>
                 ))}
               </div>

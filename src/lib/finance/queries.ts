@@ -300,6 +300,25 @@ export function computeCurrentBillingWindow(
   };
 }
 
+/** Calendar month bounds for dashboard month tabs (`YYYY-MM`). */
+export function computeCalendarMonthWindow(yearMonth: string): {
+  periodStart: string;
+  periodEnd: string;
+} | null {
+  if (!/^\d{4}-\d{2}$/.test(yearMonth)) return null;
+  const [ys, ms] = yearMonth.split("-");
+  const y = Number(ys);
+  const m = Number(ms);
+  if (!Number.isInteger(y) || !Number.isInteger(m) || m < 1 || m > 12) {
+    return null;
+  }
+  const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  return {
+    periodStart: `${ys}-${ms}-01`,
+    periodEnd: `${ys}-${ms}-${String(lastDay).padStart(2, "0")}`,
+  };
+}
+
 function buildDateRangeKeys(startIso: string, endIso: string): string[] {
   const dates: string[] = [];
   const cur = new Date(`${startIso}T00:00:00Z`);
