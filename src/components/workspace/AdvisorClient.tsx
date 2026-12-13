@@ -72,27 +72,13 @@ type ChatBubble =
       fromHistory?: boolean;
     };
 
-function historyToBubbles(history: AuditHistoryItem[]): ChatBubble[] {
-  const chronological = [...history].reverse();
-  const out: ChatBubble[] = [];
-  for (const h of chronological) {
-    if (h.queryRedacted?.trim()) {
-      out.push({
-        id: `hist-u-${h.traceId}`,
-        role: "user",
-        text: h.queryRedacted,
-      });
-    }
-    if (h.responsePreview?.trim()) {
-      out.push({
-        id: `hist-a-${h.traceId}`,
-        role: "assistant",
-        text: h.responsePreview,
-        fromHistory: true,
-      });
-    }
-  }
-  return out.slice(-20);
+function welcomeBubble(month: string, spent: string): ChatBubble {
+  return {
+    id: "welcome",
+    role: "assistant",
+    text: `Hey — I'm Cash bot.\nAsk me about ${month}. Right now you've spent ${spent}.`,
+    fromHistory: true,
+  };
 }
 
 export function AdvisorClient({
@@ -114,9 +100,9 @@ export function AdvisorClient({
   const [isSyncing, setIsSyncing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [syncNote, setSyncNote] = useState<string | null>(null);
-  const [bubbles, setBubbles] = useState<ChatBubble[]>(() =>
-    historyToBubbles(initialHistory)
-  );
+  const [bubbles, setBubbles] = useState<ChatBubble[]>(() => [
+    welcomeBubble(liveMetrics.month, liveMetrics.spent),
+  ]);
   const [feedbackMap, setFeedbackMap] = useState<
     Record<string, "helpful" | "unhelpful">
   >(() => {
@@ -268,11 +254,10 @@ export function AdvisorClient({
             <span className="w-8 h-8 rounded-xl bg-[var(--accent-yellow)] text-[#171717] grid place-items-center shrink-0">
               <Sparkles className="w-4 h-4" aria-hidden="true" />
             </span>
-            Money chat
+            Cash bot
           </h1>
           <p className="text-xs text-[var(--text-muted)] mt-0.5 truncate pl-10">
-            Live ledger · {metrics.month} · {metrics.txCount} tx · spent{" "}
-            {metrics.spent}
+            Online · {metrics.month} · spent {metrics.spent}
           </p>
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
@@ -291,7 +276,9 @@ export function AdvisorClient({
           </button>
           <button
             type="button"
-            onClick={() => setBubbles([])}
+            onClick={() =>
+              setBubbles([welcomeBubble(metrics.month, metrics.spent)])
+            }
             className="cfm-icon-btn !w-9 !h-9"
             aria-label="Clear chat"
             title="Clear chat"
@@ -360,43 +347,40 @@ export function AdvisorClient({
           )}
 
           <div ref={scrollerRef} className="cfm-chat-scroll" aria-live="polite">
-            {bubbles.length === 0 && !isAsking && (
-              <div className="h-full min-h-[12rem] grid place-items-center text-center px-4">
-                <div className="space-y-4 max-w-sm">
-                  <p className="text-sm text-[var(--text-muted)]">
-                    Ask about {metrics.month}. Quick starts:
-                  </p>
-                  <div className="flex flex-wrap justify-center gap-2">
-                    {QUICK_ASKS.map((q) => (
-                      <button
-                        key={q}
-                        type="button"
-                        onClick={() => void submitQuestion(q)}
-                        className="text-sm px-3.5 py-2 rounded-full bg-[var(--bg-chip)] hover:bg-[var(--bg-muted)] transition"
-                      >
-                        {q}
-                      </button>
-                    ))}
-                  </div>
-                </div>
+            {bubbles.length <= 1 && !isAsking && (
+              <div className="flex flex-wrap gap-2 px-1 pb-2">
+                {QUICK_ASKS.map((q) => (
+                  <button
+                    key={q}
+                    type="button"
+                    onClick={() => void submitQuestion(q)}
+                    className="text-sm px-3.5 py-2 rounded-full bg-[var(--bg-surface)] border border-[var(--border-hairline)] hover:border-[var(--accent-red)] transition"
+                  >
+                    {q}
+                  </button>
+                ))}
               </div>
             )}
 
             {bubbles.map((b) =>
               b.role === "user" ? (
-                <div key={b.id} className="flex justify-end">
+                <div key={b.id} className="cfm-chat-row cfm-chat-row-user">
                   <div className="cfm-chat-bubble cfm-chat-bubble-user">
                     {b.text}
                   </div>
                 </div>
               ) : (
-                <div key={b.id} className="flex justify-start">
-                  <div className="max-w-[92%] space-y-1.5">
+                <div key={b.id} className="cfm-chat-row cfm-chat-row-bot">
+                  <span className="cfm-chat-avatar" aria-hidden="true">
+                    <Sparkles className="w-3.5 h-3.5" />
+                  </span>
+                  <div className="min-w-0 space-y-1">
+                    <p className="cfm-chat-bot-name">Cash bot</p>
                     <div className="cfm-chat-bubble cfm-chat-bubble-ai">
                       {b.text}
                     </div>
                     {b.turn && (
-                      <div className="flex items-center gap-1.5 pl-1">
+                      <div className="flex items-center gap-1.5 pl-0.5">
                         <button
                           type="button"
                           aria-label="Helpful"
@@ -454,7 +438,10 @@ export function AdvisorClient({
             )}
 
             {isAsking && (
-              <div className="flex justify-start">
+              <div className="cfm-chat-row cfm-chat-row-bot">
+                <span className="cfm-chat-avatar" aria-hidden="true">
+                  <Sparkles className="w-3.5 h-3.5" />
+                </span>
                 <div className="cfm-chat-bubble cfm-chat-bubble-ai text-[var(--text-muted)]">
                   <span className="cfm-chat-typing">
                     <i />

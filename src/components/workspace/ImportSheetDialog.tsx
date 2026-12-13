@@ -8,7 +8,10 @@ import {
   workbookToDrafts,
   type ImportDraft,
 } from "@/lib/finance/import-sheet";
-import { importTransactionsAction } from "@/app/actions/finance";
+import {
+  importTransactionsAction,
+  polishImportTitlesAction,
+} from "@/app/actions/finance";
 
 export function ImportSheetDialog({
   open,
@@ -75,13 +78,33 @@ export function ImportSheetDialog({
         throw new Error("Use .xlsx, .xls, or .csv");
       }
 
-      const parsed = workbookToDrafts(sheets);
+      const parsed = workbookToDrafts(sheets).slice(0, 500);
       if (parsed.length === 0) {
         throw new Error(
           "No transactions found. For expense workbooks we read Bank transfers + Subscriptions."
         );
       }
-      setDrafts(parsed.slice(0, 500));
+      setDrafts(parsed);
+
+      // AI rename bank memos → readable titles (preview updates when ready)
+      const raws = parsed.map((d) => d.rawTitle || d.title);
+      const polished = await polishImportTitlesAction(raws);
+      if (polished.ok && "map" in polished) {
+        setDrafts((prev) =>
+          prev.map((d) => {
+            const key = d.rawTitle || d.title;
+            const next = polished.map[key];
+            if (!next || next === d.title) return d;
+            return {
+              ...d,
+              title: next,
+              description:
+                d.description ||
+                (d.rawTitle && d.rawTitle !== next ? d.rawTitle : d.description),
+            };
+          })
+        );
+      }
     } catch (err) {
       setDrafts([]);
       setParseError(err instanceof Error ? err.message : "Could not read file.");
@@ -127,8 +150,8 @@ export function ImportSheetDialog({
               Import from Excel
             </h1>
             <p className="text-sm text-[var(--text-muted)] mt-0.5">
-              Bank transfers + subscriptions. Titles are cleaned to readable
-              names (AI polish on import).
+              Bank transfers + subscriptions. AI renames memos to readable
+              titles in the preview before you import.
             </p>
           </div>
           <button

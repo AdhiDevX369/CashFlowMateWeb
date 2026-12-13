@@ -463,8 +463,42 @@ dialog::backdrop {
     var(--bg-chip);
 }
 
+.cfm-chat-row {
+  display: flex;
+  gap: 0.55rem;
+  align-items: flex-end;
+}
+
+.cfm-chat-row-user {
+  justify-content: flex-end;
+}
+
+.cfm-chat-row-bot {
+  justify-content: flex-start;
+}
+
+.cfm-chat-avatar {
+  width: 1.85rem;
+  height: 1.85rem;
+  border-radius: 9999px;
+  background: var(--accent-yellow);
+  color: #171717;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  margin-bottom: 0.15rem;
+}
+
+.cfm-chat-bot-name {
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--text-soft);
+  letter-spacing: 0.02em;
+  padding-left: 0.15rem;
+}
+
 .cfm-chat-bubble {
-  max-width: 85%;
+  max-width: min(85%, 28rem);
   padding: 0.7rem 1rem;
   font-size: 0.9rem;
   line-height: 1.45;
@@ -473,13 +507,13 @@ dialog::backdrop {
 }
 
 .cfm-chat-bubble-user {
-  border-radius: 1.25rem 1.25rem 0.4rem 1.25rem;
+  border-radius: 1.25rem 1.25rem 0.35rem 1.25rem;
   background: var(--sidebar-bg);
   color: #fff;
 }
 
 .cfm-chat-bubble-ai {
-  border-radius: 1.25rem 1.25rem 1.25rem 0.4rem;
+  border-radius: 0.35rem 1.25rem 1.25rem 1.25rem;
   background: var(--bg-surface);
   color: var(--text-main);
   box-shadow: 0 1px 2px rgba(20, 20, 20, 0.04);

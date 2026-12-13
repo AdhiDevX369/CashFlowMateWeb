@@ -58,29 +58,25 @@ export async function syncAndEmbedKnowledge(
   snapshot: DashboardSnapshot
 ): Promise<void> {
   const cur = snapshot.profile.preferredCurrency;
+  const monthLabel = new Date(`${snapshot.periodStart}T12:00:00Z`).toLocaleString(
+    "en",
+    { month: "short", year: "numeric", timeZone: "UTC" }
+  );
   const summaryBody = [
-    `Billing Period: ${snapshot.periodStart} to ${snapshot.periodEnd}.`,
-    `Total Verified Income: ${formatCurrency(BigInt(snapshot.summary.totalIncomeMinorStr), cur)}.`,
-    `Total Verified Expenses: ${formatCurrency(BigInt(snapshot.summary.totalExpenseMinorStr), cur)}.`,
-    `Pending Obligations: ${formatCurrency(BigInt(snapshot.summary.pendingExpenseMinorStr), cur)}.`,
-    `Master Budget: ${
-      snapshot.summary.hasMasterBudget
-        ? formatCurrency(BigInt(snapshot.summary.masterBudgetMinorStr), cur)
-        : "Not set"
-    } (${snapshot.summary.budgetUtilizationPct}% utilized).`,
-    `Net Savings Balance (after ${snapshot.profile.taxRateBps / 100}% tax reserve): ${formatCurrency(
-      BigInt(snapshot.summary.netBalanceMinorStr),
-      cur
-    )} (Savings rate: ${snapshot.summary.savingsRatePct}%).`,
-    `7-day Daily Burn Rate: ${formatCurrency(BigInt(snapshot.summary.dailyBurn7dMinorStr), cur)}/day.`,
+    `${monthLabel} cash snapshot.`,
+    `Income ${formatCurrency(BigInt(snapshot.summary.totalIncomeMinorStr), cur)}.`,
+    `Spent ${formatCurrency(BigInt(snapshot.summary.totalExpenseMinorStr), cur)}.`,
+    `Net ${formatCurrency(BigInt(snapshot.summary.netBalanceMinorStr), cur)}.`,
+    snapshot.summary.hasMasterBudget
+      ? `Budget ${formatCurrency(BigInt(snapshot.summary.masterBudgetMinorStr), cur)} (${snapshot.summary.budgetUtilizationPct}% used).`
+      : "No master budget set.",
+    `Savings rate ${snapshot.summary.savingsRatePct}%.`,
     snapshot.topCategories.length > 0
-      ? `Top Spending Categories: ${snapshot.topCategories
-          .map(
-            (c) =>
-              `${c.name} (${formatCurrency(BigInt(c.amountMinorStr), cur)}, ${c.percentage}%)`
-          )
-          .join("; ")}.`
-      : "No recorded expenses in this period yet.",
+      ? `Top categories: ${snapshot.topCategories
+          .slice(0, 4)
+          .map((c) => `${c.name} ${c.percentage}%`)
+          .join(", ")}.`
+      : "No expenses logged yet.",
   ].join(" ");
 
   const hash = createHash("sha256").update(summaryBody).digest("hex");
@@ -109,7 +105,7 @@ export async function syncAndEmbedKnowledge(
         ${userId}::uuid,
         'monthly_summary',
         ${sourceRef},
-        ${`Financial Cycle Summary (${snapshot.periodStart} to ${snapshot.periodEnd})`},
+        ${`${monthLabel} money summary`},
         ${summaryBody},
         ${hash},
         ${vecLiteral}::vector,
@@ -332,13 +328,18 @@ export async function runEthicalRagAdvisor(
   // 3. Deterministic PII Scrubbing Gate
   const redaction = redactPii(rawQuestion.trim());
 
-  // 4. Sync user's latest deterministic summary & run Hybrid RRF Retrieval
+  // 4. Sync live summary; skip long finance-guide RAG for simple spend Qs
+  //    (those guides make the model copy formal "verified metrics" prose)
   await syncAndEmbedKnowledge(authUser.id, snapshot);
-  const retrieved = await retrieveHybridContext(
-    authUser.id,
-    redaction.redactedText,
-    5
-  );
+
+  const askSimpleMetrics =
+    /\b(overspend|spending|spent|expense|budget|save|saving|income|net|burn|how.*(money|go|expense|spend))\b/i.test(
+      redaction.redactedText
+    );
+
+  const retrieved = askSimpleMetrics
+    ? []
+    : await retrieveHybridContext(authUser.id, redaction.redactedText, 3);
 
   const cur = snapshot.profile.preferredCurrency;
   const monthLabel = new Date(
@@ -356,6 +357,11 @@ export async function runEthicalRagAdvisor(
       : null,
     budgetUsedPct: snapshot.summary.budgetUtilizationPct,
     savingsRatePct: snapshot.summary.savingsRatePct,
+    topCategories: snapshot.topCategories.slice(0, 3).map((c) => ({
+      name: c.name,
+      pct: c.percentage,
+      amount: formatCurrency(BigInt(c.amountMinorStr), cur),
+    })),
     topAlerts: snapshot.budgetAlerts.slice(0, 3).map((b) => ({
       name: b.name,
       usedPct: b.utilizationPct,
@@ -364,34 +370,30 @@ export async function runEthicalRagAdvisor(
   };
 
   const contextBlock = retrieved
-    .slice(0, 3)
+    .slice(0, 2)
     .map(
       (item, idx) =>
-        `[S${idx + 1} ${item.payload.title}]\n${item.payload.content.slice(0, 500)}`
+        `[S${idx + 1} ${item.payload.title}]\n${item.payload.content.slice(0, 280)}`
     )
     .join("\n\n");
 
   const systemPrompt = [
-    `CashFlowMate money coach (${env.AI_PROMPT_VERSION}).`,
-    "Reply in chat style — short and clear.",
-    "Hard rules:",
-    "- Use ONLY numbers from METRICS. Never invent math.",
-    "- Max 4 short sentences OR 4 bullets. Prefer under 80 words.",
-    "- Lead with a direct answer (Yes/No/It depends + one figure).",
-    "- Do NOT open with the date range or \"Based on your verified financial metrics…\".",
-    "- Mention the month once at most (e.g. \"in Dec\").",
-    "- Cite a source as [S1] only if you used it; skip citations if unused.",
-    "- No investment / tax-evasion advice; this is cash-flow guidance only.",
+    `You are Cash bot — a friendly CashFlowMate chat buddy (${env.AI_PROMPT_VERSION}).`,
+    "Talk like WhatsApp: short, warm, plain English (or Singlish if the user does).",
+    "NEVER write: \"Based on your verified financial metrics\", full date ranges, or essay openings.",
+    "Use ONLY METRICS numbers. Never invent amounts.",
+    "Answer in ≤3 short sentences. Always finish every sentence with a full amount (e.g. LKR 12,500.00), never end on \"LKR\" alone.",
+    "Example good reply: \"Yep — you're running hot in Dec. Spent LKR 35,806.14 so far, with no master budget set. Biggest slice is transfers.\"",
+    "Example bad reply: \"Based on your verified financial metrics for the period of December 1…\"",
+    "No investment / tax-evasion advice.",
   ].join("\n");
 
   const userPrompt = [
-    "METRICS:",
+    "METRICS_JSON:",
     JSON.stringify(verifiedMetrics),
+    contextBlock ? `\nTIPS:\n${contextBlock}` : "",
     "",
-    "SOURCES:",
-    contextBlock || "(none)",
-    "",
-    "QUESTION:",
+    "USER:",
     redaction.redactedText,
   ].join("\n");
 
@@ -400,7 +402,7 @@ export async function runEthicalRagAdvisor(
       { role: "system", content: systemPrompt },
       { role: "user", content: userPrompt },
     ],
-    { temperature: 0.25, maxTokens: 220 }
+    { temperature: 0.35, maxTokens: 320 }
   );
 
   const latencyMs = Date.now() - startedAt;
@@ -412,6 +414,8 @@ export async function runEthicalRagAdvisor(
     ftsRank: r.ftsScore,
     rrfScore: r.rrfScore,
   }));
+
+  const answer = sanitizeBotAnswer(completion.content, verifiedMetrics);
 
   // 5. Persist Immutable AI Trace Audit Log
   const [insertedLog] = await db
@@ -425,7 +429,7 @@ export async function runEthicalRagAdvisor(
       piiTypes: redaction.piiTypes,
       retrievedSources: sourcesMeta,
       deterministicSnapshot: verifiedMetrics,
-      responsePreview: completion.content.slice(0, 1200),
+      responsePreview: answer.slice(0, 1200),
       inputTokens: completion.inputTokens,
       outputTokens: completion.outputTokens,
       latencyMs,
@@ -434,7 +438,7 @@ export async function runEthicalRagAdvisor(
 
   return {
     traceId: insertedLog?.traceId ?? crypto.randomUUID(),
-    answer: completion.content,
+    answer,
     modelUsed: completion.modelUsed,
     promptVersion: env.AI_PROMPT_VERSION,
     piiRedactedCount: redaction.redactedCount,
@@ -445,6 +449,45 @@ export async function runEthicalRagAdvisor(
     sources: sourcesMeta,
     rateLimitRemaining: rateCheck.remaining,
   };
+}
+
+function sanitizeBotAnswer(
+  raw: string,
+  metrics: { spent: string; income: string; net: string; month: string }
+): string {
+  let s = raw.trim();
+  // Strip formal report openings the model sometimes copies from old RAG
+  s = s.replace(
+    /^based on your (verified )?financial metrics[\s\S]*?,\s*/i,
+    ""
+  );
+  s = s.replace(
+    /^for the period of\s+\*?\*?[A-Za-z]+\s+\d{1,2},?\s+\d{4}\*?\*?\s+to\s+\*?\*?[A-Za-z]+\s+\d{1,2},?\s+\d{4}\*?\*?,?\s*/i,
+    ""
+  );
+  s = s.replace(
+    /^\*?\*?[A-Za-z]+\s+\d{1,2},?\s+\d{4}\*?\*?\s+to\s+\*?\*?[A-Za-z]+\s+\d{1,2},?\s+\d{4}\*?\*?,?\s*/i,
+    ""
+  );
+  // Fix truncated "You spent LKR"
+  if (/\b(spent|spending|expense[sd]?)\b.*\b(LKR|Rs\.?|USD|EUR|GBP|INR)\s*$/i.test(s)) {
+    s = `${s.replace(/\s+(LKR|Rs\.?|USD|EUR|GBP|INR)\s*$/i, "")} ${metrics.spent}.`.replace(
+      /\s+/g,
+      " "
+    );
+  } else if (/\b(LKR|Rs\.?|USD|EUR|GBP|INR)\s*$/i.test(s)) {
+    s = `${s.trim()} ${metrics.spent}`.replace(
+      /(LKR|Rs\.?|USD|EUR|GBP|INR)\s+\1/i,
+      "$1"
+    );
+    if (!/\d/.test(s.slice(-12))) {
+      s = `In ${metrics.month} you spent ${metrics.spent} (income ${metrics.income}, net ${metrics.net}).`;
+    }
+  }
+  if (!s || s.length < 8) {
+    s = `In ${metrics.month}: spent ${metrics.spent}, income ${metrics.income}, net ${metrics.net}.`;
+  }
+  return s.trim();
 }
 
 function shiftYearMonth(ym: string, delta: number): string {

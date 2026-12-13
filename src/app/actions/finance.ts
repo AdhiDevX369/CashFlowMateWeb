@@ -170,6 +170,23 @@ const importRowSchema = z.object({
   occurredAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
 });
 
+/** AI + deterministic polish for import preview titles. */
+export async function polishImportTitlesAction(
+  titles: unknown
+): Promise<{ ok: true; map: Record<string, string> } | ActionResult> {
+  const user = await requireAuthenticatedUser();
+  if (!user) return { ok: false, error: "Authentication required." };
+  if (!Array.isArray(titles)) return { ok: false, error: "Invalid titles." };
+
+  const list = titles
+    .map((t) => String(t ?? "").trim())
+    .filter((t) => t.length > 0)
+    .slice(0, 500);
+
+  const polished = await polishImportTitles(list);
+  return { ok: true, map: Object.fromEntries(polished) };
+}
+
 export async function importTransactionsAction(
   rawRows: unknown
 ): Promise<ActionResult & { imported?: number; skipped?: number }> {
