@@ -131,14 +131,14 @@ export default function LoginPage() {
       <main className="w-full max-w-md mx-auto my-8">
         <div className="cfm-card p-7 sm:p-8 shadow-lg space-y-6">
           <div className="space-y-1.5 text-center">
-            <div className="w-11 h-11 rounded-xl bg-[#2b7563] text-white font-extrabold text-lg grid place-items-center mx-auto mb-3">
+            <div className="w-11 h-11 rounded-full bg-[var(--accent-red)] text-white font-extrabold text-lg grid place-items-center mx-auto mb-3 shadow-md">
               CF
             </div>
             <h1 id="main-content" tabIndex={-1} className="text-2xl font-extrabold">
               <span id="login-heading">Welcome back</span>
             </h1>
             <p className="text-sm text-[var(--text-muted)]">
-              Sign in to your row-level isolated CashFlowMate workspace
+              Sign in to continue to your board
             </p>
           </div>
 
@@ -158,8 +158,8 @@ export default function LoginPage() {
         </div>
       </main>
 
-      <footer className="text-center text-xs text-[var(--text-muted)]">
-        Protected by Supabase SSR HttpOnly sessions &amp; PostgreSQL RLS
+      <footer className="text-center text-xs text-[var(--text-soft)]">
+        Secure sign-in · your data stays yours
       </footer>
     </div>
   );

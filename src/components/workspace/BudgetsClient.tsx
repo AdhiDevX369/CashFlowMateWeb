@@ -492,7 +492,7 @@ export function BudgetsClient({ snapshot }: { snapshot: DashboardSnapshot }) {
                             ? "bg-rose-500"
                             : b.isOverThreshold
                               ? "bg-amber-500"
-                              : "bg-[#2b7563]"
+                              : "bg-[var(--accent-red)]"
                         }`}
                         style={{ width: `${Math.min(100, b.utilizationPct)}%` }}
                       />

@@ -2,6 +2,8 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "nextjs",
   "regions": ["sin1"],
+  "buildCommand": "npm run build",
+  "installCommand": "npm ci",
   "functions": {
     "src/app/api/ai/advisor/route.ts": {
       "maxDuration": 30

@@ -120,7 +120,7 @@ export function ReportClient({ snapshot }: { snapshot: DashboardSnapshot }) {
         <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-6 border-b border-[var(--border-subtle)] pb-6">
           <div className="space-y-1">
             <div className="flex items-center gap-2 font-extrabold text-xl">
-              <span className="w-8 h-8 rounded-lg bg-[#2b7563] text-white grid place-items-center text-sm">
+              <span className="w-8 h-8 rounded-full bg-[var(--accent-red)] text-white grid place-items-center text-sm">
                 CF
               </span>
               <span>CASHFLOWMATE STATEMENT</span>

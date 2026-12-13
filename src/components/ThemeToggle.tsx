@@ -129,7 +129,7 @@ export function ThemeToggle({
               onClick={() => handleExplicitSelect(opt.key)}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium transition ${
                 active
-                  ? "bg-[#2b7563] text-white shadow-xs"
+                  ? "bg-[var(--accent-red)] text-white shadow-xs"
                   : "text-[var(--text-muted)] hover:text-[var(--text-main)]"
               }`}
             >
@@ -156,7 +156,7 @@ export function ThemeToggle({
       {renderedScheme === "dark" ? (
         <Sun className="w-4 h-4 text-amber-400" aria-hidden="true" />
       ) : (
-        <Moon className="w-4 h-4 text-emerald-700" aria-hidden="true" />
+        <Moon className="w-4 h-4 text-[var(--text-main)]" aria-hidden="true" />
       )}
       <span className="visually-hidden">
         {renderedScheme === "dark"

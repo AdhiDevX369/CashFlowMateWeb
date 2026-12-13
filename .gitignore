@@ -21,6 +21,8 @@ next-env.d.ts
 .env.production.local
 .env.*
 !.env.example
+!.env.development.example
+!.env.production.example
 
 # Debug & Logs
 npm-debug.log*

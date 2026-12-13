@@ -1,9 +1,12 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { headers } from "next/headers";
 import { z } from "zod";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import {
+  resolveAuthCallbackUrl,
+  resolveAuthResetCallbackUrl,
+} from "@/env";
 
 const signInSchema = z.object({
   email: z.string().trim().email("Enter a valid email address."),
@@ -32,21 +35,6 @@ const signUpSchema = z
 export interface AuthActionState {
   error?: string;
   success?: string;
-}
-
-function resolveRequestOrigin(hdrs: Headers): string {
-  const explicitOrigin = hdrs.get("origin");
-  if (explicitOrigin) return explicitOrigin.replace(/\/+$/, "");
-
-  const forwardedHost = hdrs.get("x-forwarded-host");
-  if (forwardedHost) {
-    const proto = hdrs.get("x-forwarded-proto") || "https";
-    return `${proto}://${forwardedHost}`.replace(/\/+$/, "");
-  }
-
-  return (
-    process.env.NEXT_PUBLIC_APP_URL || "https://cashflownate.adithyabandara.com"
-  ).replace(/\/+$/, "");
 }
 
 export async function signInAction(
@@ -99,15 +87,12 @@ export async function signUpAction(
     };
   }
 
-  const hdrs = await headers();
-  const origin = resolveRequestOrigin(hdrs);
-
   const supabase = await createSupabaseServerClient();
   const { data, error } = await supabase.auth.signUp({
     email: parsed.data.email,
     password: parsed.data.password,
     options: {
-      emailRedirectTo: `${origin}/auth/callback`,
+      emailRedirectTo: resolveAuthCallbackUrl(),
       data: {
         display_name: parsed.data.displayName,
       },
@@ -137,12 +122,9 @@ export async function requestPasswordResetAction(
     return { error: "Enter a valid email address." };
   }
 
-  const hdrs = await headers();
-  const origin = resolveRequestOrigin(hdrs);
-
   const supabase = await createSupabaseServerClient();
   const { error } = await supabase.auth.resetPasswordForEmail(email, {
-    redirectTo: `${origin}/auth/callback?next=/reset-password`,
+    redirectTo: resolveAuthResetCallbackUrl(),
   });
 
   if (error) {

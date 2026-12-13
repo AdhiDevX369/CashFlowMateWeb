@@ -38,7 +38,7 @@ export default function RegisterPage() {
       <main className="w-full max-w-md mx-auto my-8">
         <div className="cfm-card p-7 sm:p-8 shadow-lg space-y-6">
           <div className="space-y-1.5 text-center">
-            <div className="w-11 h-11 rounded-xl bg-[#2b7563] text-white font-extrabold text-lg grid place-items-center mx-auto mb-3">
+            <div className="w-11 h-11 rounded-full bg-[var(--accent-red)] text-white font-extrabold text-lg grid place-items-center mx-auto mb-3 shadow-md">
               CF
             </div>
             <h1

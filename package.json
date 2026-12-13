@@ -5,15 +5,20 @@
   "description": "CashFlowMate v2 — Secure Dynamic Personal Finance & Ethical Small-RAG Assistant powered by Next.js, Supabase PostgreSQL (pgvector), and OpenRouter Gemini 3.5 Flash",
   "scripts": {
     "dev": "next dev",
+    "dev:web": "next dev --hostname 0.0.0.0 --port 3000",
     "build": "next build",
+    "build:prod": "NODE_ENV=production next build",
     "start": "next start",
+    "start:prod": "NODE_ENV=production next start",
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
     "db:migrate": "tsx scripts/migrate.ts",
+    "db:migrate:prod": "NODE_ENV=production tsx scripts/migrate.ts",
     "db:verify": "tsx scripts/verify-db.ts",
-    "db:reset": "tsx scripts/reset-db.ts"
+    "db:reset": "tsx scripts/reset-db.ts",
+    "deploy:prod": "npx vercel@latest --prod"
   },
   "dependencies": {
     "@supabase/ssr": "^0.6.1",
@@ -25,6 +30,7 @@
     "postgres": "^3.4.5",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
+    "recharts": "^3.11.3",
     "server-only": "^0.0.1",
     "tailwind-merge": "^3.2.0",
     "zod": "^3.24.2"

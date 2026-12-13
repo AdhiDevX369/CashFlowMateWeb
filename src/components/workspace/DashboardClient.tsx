@@ -1,189 +1,134 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import {
-  TrendingUp,
-  TrendingDown,
-  Wallet,
+  ArrowUpRight,
+  ArrowDownLeft,
+  CreditCard,
+  PieChart,
   AlertTriangle,
-  Sparkles,
+  Send,
+  Pencil,
+  SlidersHorizontal,
   Plus,
-  ArrowRight,
-  Flame,
-  Database,
 } from "lucide-react";
 import type { DashboardSnapshot, TransactionDTO } from "@/lib/finance/queries";
 import { formatCurrency } from "@/lib/finance/money";
 import { seedSampleDatasetAction } from "@/app/actions/finance";
 import { TransactionDialog } from "./TransactionDialog";
 
-function ProgressRing({
-  percentage,
-  color,
-  label,
+const DONUT = ["#e03d3d", "#171717", "#f0c419", "#bdbdbd", "#8a8a8a"];
+
+function monthShort(d: Date) {
+  return d.toLocaleString("en", { month: "short" });
+}
+
+function dayNum(iso: string) {
+  const d = new Date(`${iso}T12:00:00`);
+  return Number.isNaN(d.getTime()) ? iso.slice(-2) : String(d.getDate());
+}
+
+function SpendBars({
+  series,
+  active,
+  onSelect,
 }: {
-  percentage: number;
-  color: string;
-  label: string;
+  series: Array<{ date: string; expense: number }>;
+  active: string | null;
+  onSelect: (date: string) => void;
 }) {
-  const clamped = Math.max(0, Math.min(100, percentage));
-  const radius = 34;
-  const circumference = 2 * Math.PI * radius;
-  const strokeDashoffset = circumference - (clamped / 100) * circumference;
+  if (series.length === 0) {
+    return (
+      <div className="h-44 grid place-items-center text-sm text-[var(--text-muted)]">
+        No spending this cycle yet
+      </div>
+    );
+  }
+
+  const max = Math.max(1, ...series.map((s) => s.expense));
+  const showEvery = Math.ceil(series.length / 10);
 
   return (
-    <div className="relative w-20 h-20 shrink-0 grid place-items-center">
-      <svg
-        role="img"
-        aria-label={`${label}: ${Math.round(percentage)}%`}
-        viewBox="0 0 84 84"
-        className="w-20 h-20 -rotate-90"
-      >
-        <title>{`${label}: ${Math.round(percentage)}%`}</title>
-        <circle
-          cx="42"
-          cy="42"
-          r={radius}
-          fill="none"
-          stroke="var(--bg-muted)"
-          strokeWidth="8"
-        />
-        <circle
-          cx="42"
-          cy="42"
-          r={radius}
-          fill="none"
-          stroke={color}
-          strokeWidth="8"
-          strokeLinecap="round"
-          strokeDasharray={circumference}
-          strokeDashoffset={strokeDashoffset}
-        />
-      </svg>
-      <span className="absolute text-xs font-extrabold">
-        {Math.round(percentage)}%
-      </span>
+    <div className="h-44 flex items-end gap-[3px] sm:gap-1.5 pt-2" role="img" aria-label="Daily spending">
+      {series.map((row, i) => {
+        const h = Math.max(6, (row.expense / max) * 100);
+        const selected = row.date === active;
+        return (
+          <button
+            key={row.date}
+            type="button"
+            onClick={() => onSelect(row.date)}
+            className="group relative flex-1 min-w-0 h-full flex flex-col justify-end items-center gap-1.5"
+            aria-pressed={selected}
+            aria-label={`${row.date}: ${row.expense}`}
+          >
+            <span
+              className={`w-full max-w-[14px] rounded-full transition-[height,background-color] duration-300 ease-out ${
+                selected
+                  ? "bg-[var(--accent-red)]"
+                  : "bg-[var(--bg-muted)] group-hover:bg-[#d4cfc4]"
+              }`}
+              style={{ height: `${h}%` }}
+            />
+            {i % showEvery === 0 || i === series.length - 1 ? (
+              <span className="text-[10px] text-[var(--text-soft)] leading-none">
+                {dayNum(row.date)}
+              </span>
+            ) : (
+              <span className="h-2.5" />
+            )}
+          </button>
+        );
+      })}
     </div>
   );
 }
 
-function CashflowTrendSvg({
-  series,
-  currency,
+function Donut({
+  items,
 }: {
-  series: DashboardSnapshot["dailySeries"];
-  currency: string;
+  items: DashboardSnapshot["topCategories"];
 }) {
-  if (series.length === 0) {
+  const size = 132;
+  const stroke = 16;
+  const r = (size - stroke) / 2;
+  const c = 2 * Math.PI * r;
+  let offset = 0;
+  const slices = items.slice(0, 5);
+
+  if (slices.length === 0) {
     return (
-      <p className="text-sm text-[var(--text-muted)] py-10 text-center">
-        No daily cash-flow points in this period yet.
-      </p>
+      <div
+        className="rounded-full border-[16px] border-[var(--bg-muted)]"
+        style={{ width: size, height: size }}
+      />
     );
   }
 
-  const width = 640;
-  const height = 210;
-  const padX = 24;
-  const padY = 20;
-
-  const maxVal = Math.max(
-    1,
-    ...series.map((d) => Math.max(d.incomeMajor, d.expenseMajor))
-  );
-
-  const toX = (idx: number) =>
-    series.length === 1
-      ? width / 2
-      : padX + (idx / (series.length - 1)) * (width - padX * 2);
-
-  const toY = (val: number) =>
-    height - padY - (val / maxVal) * (height - padY * 2);
-
-  const expensePoints = series
-    .map((d, i) => `${toX(i).toFixed(1)},${toY(d.expenseMajor).toFixed(1)}`)
-    .join(" ");
-
-  const incomePoints = series
-    .map((d, i) => `${toX(i).toFixed(1)},${toY(d.incomeMajor).toFixed(1)}`)
-    .join(" ");
-
-  const areaPath =
-    series.length > 1
-      ? `M ${toX(0).toFixed(1)},${height - padY} L ${series
-          .map(
-            (d, i) => `${toX(i).toFixed(1)},${toY(d.expenseMajor).toFixed(1)}`
-          )
-          .join(" L ")} L ${toX(series.length - 1).toFixed(1)},${height - padY} Z`
-      : "";
-
   return (
-    <figure className="space-y-2">
-      <svg
-        role="img"
-        aria-label={`Daily income and expense trend in ${currency}`}
-        viewBox={`0 0 ${width} ${height}`}
-        className="w-full h-52 overflow-visible"
-      >
-        <title>Daily Cashflow Velocity Chart</title>
-        <defs>
-          <linearGradient id="expGrad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#ef4444" stopOpacity="0.26" />
-            <stop offset="100%" stopColor="#ef4444" stopOpacity="0.0" />
-          </linearGradient>
-        </defs>
-
-        {[0, 0.5, 1].map((ratio) => {
-          const y = height - padY - ratio * (height - padY * 2);
-          return (
-            <line
-              key={ratio}
-              x1={padX}
-              x2={width - padX}
-              y1={y}
-              y2={y}
-              stroke="var(--border-subtle)"
-              strokeDasharray="4 4"
-              strokeWidth="1"
-            />
-          );
-        })}
-
-        {areaPath && <path d={areaPath} fill="url(#expGrad)" />}
-
-        <polyline
-          fill="none"
-          stroke="#10b981"
-          strokeWidth="2.5"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          points={incomePoints}
-        />
-        <polyline
-          fill="none"
-          stroke="#ef4444"
-          strokeWidth="2.5"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          points={expensePoints}
-        />
-      </svg>
-      <figcaption className="flex items-center justify-between text-xs text-[var(--text-muted)]">
-        <span>{series[0]?.date}</span>
-        <span className="flex items-center gap-4">
-          <span className="inline-flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
-            Income
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-full bg-rose-500" />
-            Expenses
-          </span>
-        </span>
-        <span>{series.at(-1)?.date}</span>
-      </figcaption>
-    </figure>
+    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="-rotate-90" aria-hidden="true">
+      {slices.map((cat, i) => {
+        const pct = Math.max(0, Math.min(100, cat.percentage)) / 100;
+        const dash = pct * c;
+        const gap = c - dash;
+        const cur = offset;
+        offset += dash;
+        return (
+          <circle
+            key={cat.categoryId}
+            cx={size / 2}
+            cy={size / 2}
+            r={r}
+            fill="none"
+            stroke={cat.color || DONUT[i % DONUT.length]}
+            strokeWidth={stroke}
+            strokeDasharray={`${dash} ${gap}`}
+            strokeDashoffset={-cur}
+          />
+        );
+      })}
+    </svg>
   );
 }
 
@@ -194,71 +139,75 @@ export function DashboardClient({ snapshot }: { snapshot: DashboardSnapshot }) {
   const [seedMsg, setSeedMsg] = useState<string | null>(null);
   const [editingTx, setEditingTx] = useState<TransactionDTO | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [activeBar, setActiveBar] = useState<string | null>(null);
 
-  const isEmptyWorkspace =
-    snapshot.recentTransactions.length === 0 &&
-    !summary.hasMasterBudget;
+  const months = useMemo(() => {
+    const end = new Date(`${snapshot.periodEnd}T12:00:00`);
+    const list: string[] = [];
+    for (let i = 2; i >= 0; i--) {
+      const d = new Date(end);
+      d.setMonth(d.getMonth() - i);
+      list.push(monthShort(d));
+    }
+    return list;
+  }, [snapshot.periodEnd]);
 
-  const handleSeed = () => {
-    startSeed(async () => {
-      const res = await seedSampleDatasetAction();
-      setSeedMsg(res.message || res.error || null);
-    });
+  const barData = useMemo(
+    () =>
+      snapshot.dailySeries.map((d) => ({
+        date: d.date,
+        expense: Math.max(0, Math.round(d.expenseMajor)),
+      })),
+    [snapshot.dailySeries]
+  );
+
+  const peakDate = useMemo(() => {
+    if (!barData.length) return null;
+    return barData.reduce((a, b) => (b.expense > a.expense ? b : a)).date;
+  }, [barData]);
+
+  const highlighted = activeBar ?? peakDate;
+
+  const savingsTarget = BigInt(
+    summary.hasMasterBudget
+      ? summary.masterBudgetMinorStr
+      : summary.totalIncomeMinorStr || "0"
+  );
+  const savingsCurrent = BigInt(summary.netBalanceMinorStr);
+  const savingsPct = Math.max(
+    0,
+    Math.min(
+      100,
+      savingsTarget > 0n
+        ? Number((savingsCurrent * 100n) / savingsTarget)
+        : Math.max(0, summary.savingsRatePct)
+    )
+  );
+
+  const todayTx = snapshot.recentTransactions.slice(0, 4);
+  const quickPeople = snapshot.recentTransactions
+    .filter((t) => t.kind === "expense")
+    .slice(0, 4);
+
+  const isEmpty =
+    snapshot.recentTransactions.length === 0 && !summary.hasMasterBudget;
+
+  const openNew = () => {
+    setEditingTx(null);
+    setDialogOpen(true);
   };
 
   return (
-    <div className="space-y-7">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1
-            id="main-content"
-            tabIndex={-1}
-            className="text-2xl sm:text-3xl font-extrabold tracking-tight"
-          >
-            Financial Dashboard
-          </h1>
-          <p className="text-sm text-[var(--text-muted)]">
-            Active Cycle: <strong>{snapshot.periodStart}</strong> to{" "}
-            <strong>{snapshot.periodEnd}</strong> · Currency:{" "}
-            <strong>{cur}</strong>
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2.5">
-          <Link href="/advisor" className="cfm-btn-secondary text-sm">
-            <Sparkles className="w-4 h-4 text-[var(--brand)]" aria-hidden="true" />
-            Ask AI Advisor
-          </Link>
-          <button
-            type="button"
-            onClick={() => {
-              setEditingTx(null);
-              setDialogOpen(true);
-            }}
-            className="cfm-btn-primary text-sm"
-          >
-            <Plus className="w-4 h-4" aria-hidden="true" />
-            Record Transaction
-          </button>
-        </div>
-      </div>
-
-      {/* Empty Workspace Quick Starter Banner */}
-      {isEmptyWorkspace && (
-        <div className="cfm-card p-5 border-emerald-500/40 bg-emerald-500/8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="space-y-1">
-            <p className="font-bold text-base flex items-center gap-2">
-              <Database className="w-4 h-4 text-[var(--brand)]" aria-hidden="true" />
-              Your isolated PostgreSQL ledger is ready!
-            </p>
-            <p className="text-sm text-[var(--text-muted)]">
-              Add your first budget or transaction, or load a sample dataset to
-              explore Prefix-Sum charts, PDF statements, and Gemini 3.5 Flash
-              Small RAG right away.
+    <div className="space-y-4 cfm-enter">
+      {isEmpty && (
+        <div className="cfm-card px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <p className="font-semibold text-[0.95rem]">Start with a clean slate</p>
+            <p className="text-sm text-[var(--text-muted)] mt-0.5">
+              Add a transfer, or load sample data to explore the board.
             </p>
             {seedMsg && (
-              <p role="status" className="text-xs font-semibold text-[var(--brand)]">
+              <p role="status" className="text-xs font-medium text-[var(--accent-red)] mt-1">
                 {seedMsg}
               </p>
             )}
@@ -266,400 +215,292 @@ export function DashboardClient({ snapshot }: { snapshot: DashboardSnapshot }) {
           <button
             type="button"
             disabled={isSeeding}
-            onClick={handleSeed}
+            onClick={() =>
+              startSeed(async () => {
+                const res = await seedSampleDatasetAction();
+                setSeedMsg(res.message || res.error || null);
+              })
+            }
             className="cfm-btn-primary text-sm shrink-0"
           >
-            {isSeeding ? "Loading sample data..." : "Load Sample Dataset"}
+            {isSeeding ? "Loading…" : "Load sample data"}
           </button>
         </div>
       )}
 
-      {/* Z-Score Spending Anomaly Alert */}
-      {snapshot.anomalies.length > 0 && (
+      {snapshot.anomalies[0] && (
         <div
           role="status"
-          aria-live="polite"
-          className="p-4 rounded-2xl border border-amber-500/40 bg-amber-500/10 flex items-start gap-3"
+          className="px-4 py-3 rounded-2xl bg-[#fff6e8] text-[#8a5a10] flex items-start gap-2.5 text-sm"
         >
-          <AlertTriangle
-            className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5"
-            aria-hidden="true"
-          />
-          <div className="text-sm space-y-0.5">
-            <p className="font-bold text-amber-800 dark:text-amber-200">
-              Sliding-Window Z-Score Spending Spike Detected
-            </p>
-            <p className="text-amber-900/80 dark:text-amber-200/80">
-              On <strong>{snapshot.anomalies[0]!.date}</strong>, spending reached{" "}
-              <strong>
-                {formatCurrency(
-                  BigInt(snapshot.anomalies[0]!.expenseMinorStr),
-                  cur
-                )}
-              </strong>{" "}
-              (Z-score {snapshot.anomalies[0]!.zScore} vs trailing 7-day average{" "}
-              {formatCurrency(
-                BigInt(snapshot.anomalies[0]!.rollingMeanMinorStr),
-                cur
-              )}
-              ).
-            </p>
-          </div>
+          <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />
+          <p>
+            Unusual spend on <strong>{snapshot.anomalies[0].date}</strong>
+            {" — "}
+            {formatCurrency(BigInt(snapshot.anomalies[0].expenseMinorStr), cur)}.
+          </p>
         </div>
       )}
 
-      {/* 3 Signature CashFlowMate KPI Cards with SVG Progress Rings */}
-      <section aria-label="Key financial metrics" className="grid md:grid-cols-3 gap-5">
-        <article className="cfm-card p-5 flex items-center justify-between gap-4">
-          <div className="space-y-1.5 min-w-0">
-            <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-              <Wallet className="w-4 h-4 text-[var(--brand)]" aria-hidden="true" />
-              {summary.hasMasterBudget ? "Master Budget" : "Verified Income"}
-            </span>
-            <p className="text-2xl font-extrabold truncate">
-              {formatCurrency(
-                BigInt(
-                  summary.hasMasterBudget
-                    ? summary.masterBudgetMinorStr
-                    : summary.totalIncomeMinorStr
-                ),
-                cur
-              )}
-            </p>
-            <p className="text-xs text-[var(--text-muted)]">
-              Income:{" "}
-              {formatCurrency(BigInt(summary.totalIncomeMinorStr), cur)}
-            </p>
-          </div>
-          <ProgressRing
-            percentage={summary.budgetUtilizationPct}
-            color="#2b7563"
-            label="Budget utilization"
-          />
-        </article>
-
-        <article className="cfm-card p-5 flex items-center justify-between gap-4">
-          <div className="space-y-1.5 min-w-0">
-            <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-              <TrendingDown className="w-4 h-4 text-rose-500" aria-hidden="true" />
-              Total Expenses
-            </span>
-            <p className="text-2xl font-extrabold truncate">
-              {formatCurrency(BigInt(summary.totalExpenseMinorStr), cur)}
-            </p>
-            <p className="text-xs text-[var(--text-muted)] flex items-center gap-1">
-              <Flame className="w-3.5 h-3.5 text-amber-500" aria-hidden="true" />
-              7d burn:{" "}
-              {formatCurrency(BigInt(summary.dailyBurn7dMinorStr), cur)}/day
-            </p>
-          </div>
-          <ProgressRing
-            percentage={summary.budgetUtilizationPct}
-            color={summary.budgetUtilizationPct >= 85 ? "#ef4444" : "#f59e0b"}
-            label="Expense ratio"
-          />
-        </article>
-
-        <article className="cfm-card p-5 flex items-center justify-between gap-4">
-          <div className="space-y-1.5 min-w-0">
-            <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-              <TrendingUp className="w-4 h-4 text-emerald-500" aria-hidden="true" />
-              Net Balance
-            </span>
-            <p className="text-2xl font-extrabold truncate">
+      {/* Top bento */}
+      <div className="grid gap-4 xl:grid-cols-[minmax(260px,0.9fr)_1.55fr]">
+        <article className="cfm-card-hero p-6 flex flex-col justify-between min-h-[268px]">
+          <div>
+            <p className="text-white/70 text-sm font-medium">Available balance</p>
+            <p
+              id="main-content"
+              tabIndex={-1}
+              className="mt-3 text-[2.35rem] sm:text-[2.75rem] font-extrabold tracking-tight leading-none"
+            >
               {formatCurrency(BigInt(summary.netBalanceMinorStr), cur)}
             </p>
-            <p className="text-xs text-[var(--text-muted)]">
-              Pending:{" "}
-              {formatCurrency(BigInt(summary.pendingExpenseMinorStr), cur)}
-            </p>
           </div>
-          <ProgressRing
-            percentage={Math.max(0, summary.savingsRatePct)}
-            color="#10b981"
-            label="Net savings rate"
-          />
-        </article>
-      </section>
 
-      {/* Middle Analytics Grid: Daily Cashflow Chart + Top-K Categories & Groups */}
-      <div className="grid lg:grid-cols-12 gap-6">
-        <section className="lg:col-span-7 cfm-card p-6 space-y-4">
-          <div className="flex items-center justify-between">
-            <div>
-              <h2 className="text-lg font-bold">Cash-Flow Velocity</h2>
-              <p className="text-xs text-[var(--text-muted)]">
-                Prefix-Sum daily income vs settled expenditure
-              </p>
-            </div>
-            <span className="text-xs font-mono px-2.5 py-1 rounded-lg bg-[var(--bg-muted)]">
-              30d avg:{" "}
-              {formatCurrency(BigInt(summary.dailyBurn30dMinorStr), cur)}/day
-            </span>
-          </div>
-          <CashflowTrendSvg series={snapshot.dailySeries} currency={cur} />
-        </section>
-
-        <section className="lg:col-span-5 cfm-card p-6 space-y-5">
-          <div className="flex items-center justify-between">
-            <h2 className="text-lg font-bold">Top Spending Categories</h2>
-            <Link
-              href="/budgets"
-              className="text-xs font-semibold text-[var(--brand)] hover:underline"
-            >
-              Manage Budgets
+          <div className="grid grid-cols-2 gap-2 mt-8">
+            <button type="button" onClick={openNew} className="cfm-btn-ghost">
+              <Send className="w-3.5 h-3.5" aria-hidden="true" />
+              Send
+            </button>
+            <Link href="/transactions" className="cfm-btn-ghost">
+              <ArrowDownLeft className="w-3.5 h-3.5" aria-hidden="true" />
+              Request
+            </Link>
+            <Link href="/budgets" className="cfm-btn-ghost">
+              <CreditCard className="w-3.5 h-3.5" aria-hidden="true" />
+              Cards
+            </Link>
+            <Link href="/reports" className="cfm-btn-ghost">
+              <PieChart className="w-3.5 h-3.5" aria-hidden="true" />
+              Analysis
             </Link>
           </div>
+        </article>
 
-          {snapshot.topCategories.length === 0 ? (
-            <p className="text-sm text-[var(--text-muted)] py-6">
-              Record expenses to inspect Top-K category rankings.
-            </p>
-          ) : (
-            <ul className="space-y-3.5" role="list">
-              {snapshot.topCategories.map((cat) => (
-                <li key={cat.categoryId} className="space-y-1.5">
-                  <div className="flex items-center justify-between text-sm">
-                    <span className="font-medium flex items-center gap-2">
-                      <span
-                        className="w-2.5 h-2.5 rounded-full shrink-0"
-                        style={{ backgroundColor: cat.color }}
-                      />
-                      {cat.name}
-                    </span>
-                    <span className="font-semibold">
-                      {formatCurrency(BigInt(cat.amountMinorStr), cur)}{" "}
-                      <span className="text-xs text-[var(--text-muted)]">
-                        ({cat.percentage}%)
-                      </span>
-                    </span>
-                  </div>
-                  <div className="h-2 rounded-full bg-[var(--bg-muted)] overflow-hidden">
-                    <div
-                      className="h-full rounded-full"
-                      style={{
-                        width: `${Math.min(100, cat.percentage)}%`,
-                        backgroundColor: cat.color,
-                      }}
-                    />
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-
-          {snapshot.groupBreakdown.length > 0 && (
-            <div className="pt-3 border-t border-[var(--border-subtle)] space-y-2">
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                Allocation Groups (Work / Personal / Donations)
-              </h3>
-              <div className="grid grid-cols-3 gap-2">
-                {snapshot.groupBreakdown.slice(0, 3).map((g) => (
-                  <div
-                    key={g.groupType}
-                    className="p-2.5 rounded-xl bg-[var(--bg-muted)] text-xs"
+        <article className="cfm-card p-5 sm:p-6">
+          <div className="flex flex-wrap items-start justify-between gap-3 mb-1">
+            <div>
+              <p className="text-[1.85rem] sm:text-[2.15rem] font-extrabold tracking-tight leading-none">
+                {formatCurrency(BigInt(summary.totalExpenseMinorStr), cur)}
+              </p>
+              <div
+                className="mt-3 flex items-center gap-0.5"
+                role="tablist"
+                aria-label="Month"
+              >
+                {months.map((m, i) => (
+                  <button
+                    key={m}
+                    type="button"
+                    role="tab"
+                    aria-selected={i === months.length - 1}
+                    className="cfm-month-tab"
                   >
-                    <p className="capitalize text-[var(--text-muted)]">
-                      {g.groupType}
-                    </p>
-                    <p className="font-bold mt-0.5 truncate">
-                      {formatCurrency(BigInt(g.amountMinorStr), cur, {
-                        compact: true,
-                      })}
-                    </p>
-                    <p className="text-[11px] text-[var(--brand)]">
-                      {g.percentage}%
-                    </p>
-                  </div>
+                    {m}
+                  </button>
                 ))}
               </div>
             </div>
-          )}
-        </section>
+            <div className="flex items-center gap-2">
+              <button type="button" className="cfm-icon-btn" aria-label="Edit chart">
+                <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+              </button>
+              <button type="button" className="cfm-icon-btn" aria-label="Filter">
+                <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+
+          <SpendBars
+            series={barData}
+            active={highlighted}
+            onSelect={setActiveBar}
+          />
+        </article>
       </div>
 
-      {/* Active Budget Utilization Alerts */}
-      {snapshot.budgetAlerts.length > 0 && (
-        <section className="cfm-card p-6 space-y-4">
-          <div className="flex items-center justify-between">
-            <div>
-              <h2 className="text-lg font-bold">Budget Health &amp; Thresholds</h2>
-              <p className="text-xs text-[var(--text-muted)]">
-                Ranked by utilization urgency via Bounded Min-Heap
-              </p>
-            </div>
-            <Link
-              href="/budgets"
-              className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--brand)] hover:underline"
-            >
-              Configure Caps <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+      {/* Middle row */}
+      <div className="grid gap-4 lg:grid-cols-12">
+        <article className="lg:col-span-3 cfm-card p-5">
+          <div className="flex items-center justify-between mb-4">
+            <h2 className="font-bold text-[0.95rem]">Savings goal</h2>
+            <Link href="/budgets" className="text-xs font-semibold text-[var(--accent-red)]">
+              Edit
             </Link>
           </div>
 
-          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {snapshot.budgetAlerts.map((b) => (
-              <div
-                key={b.id}
-                className={`p-4 rounded-xl border space-y-2.5 ${
-                  b.isExceeded
-                    ? "border-rose-500/50 bg-rose-500/8"
-                    : b.isOverThreshold
-                      ? "border-amber-500/50 bg-amber-500/8"
-                      : "border-[var(--border-subtle)] bg-[var(--bg-canvas)]"
-                }`}
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <p className="font-bold text-sm">{b.name}</p>
-                    <p className="text-xs text-[var(--text-muted)]">
-                      {b.categoryName}
-                    </p>
-                  </div>
-                  <span
-                    className={`px-2 py-0.5 rounded-full text-xs font-bold ${
-                      b.isExceeded
-                        ? "bg-rose-500/20 text-rose-700 dark:text-rose-300"
-                        : b.isOverThreshold
-                          ? "bg-amber-500/20 text-amber-800 dark:text-amber-300"
-                          : "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-                    }`}
-                  >
-                    {b.utilizationPct}%
-                  </span>
-                </div>
-
-                <div className="h-2 rounded-full bg-[var(--bg-muted)] overflow-hidden">
-                  <div
-                    className={`h-full rounded-full ${
-                      b.isExceeded
-                        ? "bg-rose-500"
-                        : b.isOverThreshold
-                          ? "bg-amber-500"
-                          : "bg-[#2b7563]"
-                    }`}
-                    style={{ width: `${Math.min(100, b.utilizationPct)}%` }}
-                  />
-                </div>
-
-                <div className="flex justify-between text-xs text-[var(--text-muted)]">
-                  <span>
-                    Spent: {formatCurrency(BigInt(b.spentMinorStr), cur)}
-                  </span>
-                  <span>
-                    Cap: {formatCurrency(BigInt(b.limitMinorStr), cur)}
-                  </span>
-                </div>
-              </div>
-            ))}
+          <div className="relative w-[7.75rem] h-[7.75rem] mx-auto">
+            <svg viewBox="0 0 120 120" className="w-full h-full -rotate-90" aria-hidden="true">
+              <circle cx="60" cy="60" r="46" fill="none" stroke="var(--bg-muted)" strokeWidth="11" />
+              <circle
+                cx="60"
+                cy="60"
+                r="46"
+                fill="none"
+                stroke="var(--accent-red)"
+                strokeWidth="11"
+                strokeLinecap="round"
+                strokeDasharray={`${(savingsPct / 100) * 2 * Math.PI * 46} ${2 * Math.PI * 46}`}
+              />
+            </svg>
+            <div className="absolute inset-0 grid place-items-center">
+              <span className="text-xl font-extrabold tracking-tight">
+                {Math.round(savingsPct)}%
+              </span>
+            </div>
           </div>
-        </section>
-      )}
 
-      {/* Recent Transactions Responsive @container Table */}
-      <section className="space-y-3">
-        <div className="flex items-center justify-between">
-          <h2 id="recent-tx-caption" className="text-lg font-bold">
-            Recent Transactions
-          </h2>
-          <Link
-            href="/transactions"
-            className="inline-flex items-center gap-1 text-sm font-semibold text-[var(--brand)] hover:underline"
-          >
-            View All Ledger <ArrowRight className="w-4 h-4" aria-hidden="true" />
-          </Link>
-        </div>
+          <dl className="mt-5 space-y-2 text-sm">
+            <div className="flex justify-between gap-3">
+              <dt className="text-[var(--text-muted)]">Target</dt>
+              <dd className="font-semibold">{formatCurrency(savingsTarget, cur)}</dd>
+            </div>
+            <div className="flex justify-between gap-3">
+              <dt className="text-[var(--text-muted)]">Saved</dt>
+              <dd className="font-semibold">{formatCurrency(savingsCurrent, cur)}</dd>
+            </div>
+          </dl>
+        </article>
 
-        <div
-          tabIndex={0}
-          role="region"
-          aria-labelledby="recent-tx-caption"
-          className="table-wrapper"
-        >
-          <table className="cfm-table">
-            <caption className="visually-hidden">
-              Recent transactions in the current billing period
-            </caption>
-            <thead>
-              <tr>
-                <th scope="col">Title</th>
-                <th scope="col">Category</th>
-                <th scope="col">Group</th>
-                <th scope="col">Date</th>
-                <th scope="col">Status</th>
-                <th scope="col" className="text-right">
-                  Amount
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {snapshot.recentTransactions.length === 0 ? (
-                <tr>
-                  <td
-                    colSpan={6}
-                    className="text-center py-8 text-[var(--text-muted)]"
-                  >
-                    No transactions recorded for this period yet.
-                  </td>
-                </tr>
+        <article className="lg:col-span-4 cfm-card p-5">
+          <div className="flex items-center justify-between mb-4">
+            <h2 className="font-bold text-[0.95rem]">Categories</h2>
+            <Link href="/reports" className="text-xs font-semibold text-[var(--accent-red)]">
+              See all
+            </Link>
+          </div>
+
+          <div className="flex items-center gap-4">
+            <Donut items={snapshot.topCategories} />
+            <ul className="flex-1 space-y-2.5 min-w-0" role="list">
+              {snapshot.topCategories.length === 0 ? (
+                <li className="text-sm text-[var(--text-muted)]">No categories yet</li>
               ) : (
-                snapshot.recentTransactions.map((tx) => (
-                  <tr
-                    key={tx.id}
+                snapshot.topCategories.slice(0, 4).map((cat, i) => (
+                  <li key={cat.categoryId} className="flex items-center justify-between gap-2 text-sm">
+                    <span className="flex items-center gap-2 min-w-0">
+                      <span
+                        className="w-2 h-2 rounded-full shrink-0"
+                        style={{ backgroundColor: cat.color || DONUT[i % DONUT.length] }}
+                      />
+                      <span className="truncate">{cat.name}</span>
+                    </span>
+                    <span className="font-bold tabular-nums shrink-0">{cat.percentage}%</span>
+                  </li>
+                ))
+              )}
+            </ul>
+          </div>
+        </article>
+
+        <article className="lg:col-span-5 cfm-card p-5">
+          <div className="flex items-center justify-between mb-2">
+            <h2 className="font-bold text-[0.95rem]">Today</h2>
+            <Link href="/transactions" className="text-xs font-semibold text-[var(--accent-red)]">
+              All
+            </Link>
+          </div>
+
+          {todayTx.length === 0 ? (
+            <p className="py-10 text-center text-sm text-[var(--text-muted)]">
+              Nothing recorded yet
+            </p>
+          ) : (
+            <ul role="list">
+              {todayTx.map((tx) => (
+                <li key={tx.id}>
+                  <button
+                    type="button"
                     onClick={() => {
                       setEditingTx(tx);
                       setDialogOpen(true);
                     }}
-                    className="hover:bg-[var(--bg-muted)]/60 cursor-pointer transition"
+                    className="cfm-tx-row"
                   >
-                    <th scope="row" className="font-semibold">
-                      {tx.title}
-                    </th>
-                    <td data-label="Category">
-                      <span className="inline-flex items-center gap-1.5 text-xs font-medium">
-                        <span
-                          className="w-2 h-2 rounded-full"
-                          style={{ backgroundColor: tx.categoryColor }}
-                        />
+                    <span
+                      className="w-10 h-10 rounded-full grid place-items-center shrink-0 text-white"
+                      style={{ backgroundColor: tx.categoryColor || "#171717" }}
+                    >
+                      {tx.kind === "income" ? (
+                        <ArrowDownLeft className="w-4 h-4" aria-hidden="true" />
+                      ) : (
+                        <ArrowUpRight className="w-4 h-4" aria-hidden="true" />
+                      )}
+                    </span>
+                    <span className="flex-1 min-w-0">
+                      <span className="block font-semibold text-sm truncate">{tx.title}</span>
+                      <span className="block text-xs text-[var(--text-muted)] truncate">
                         {tx.categoryName}
                       </span>
-                    </td>
-                    <td data-label="Group" className="capitalize text-xs">
-                      {tx.groupType}
-                    </td>
-                    <td data-label="Date" className="font-mono text-xs">
-                      {tx.occurredAt}
-                    </td>
-                    <td data-label="Status">
-                      <span
-                        className={`inline-flex px-2.5 py-0.5 rounded-full text-xs font-semibold capitalize ${
-                          tx.status === "done"
-                            ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-                            : tx.status === "ongoing"
-                              ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
-                              : "bg-rose-500/15 text-rose-700 dark:text-rose-300"
-                        }`}
-                      >
-                        {tx.status}
-                      </span>
-                    </td>
-                    <td
-                      data-label="Amount"
-                      className={`text-right font-mono font-bold ${
+                    </span>
+                    <span
+                      className={`font-bold text-sm tabular-nums shrink-0 ${
                         tx.kind === "income"
-                          ? "text-emerald-600 dark:text-emerald-400"
-                          : "text-[var(--text-main)]"
+                          ? "text-[var(--positive)]"
+                          : "text-[var(--negative)]"
                       }`}
                     >
-                      {tx.kind === "income" ? "+" : "-"}
+                      {tx.kind === "income" ? "+" : "−"}
                       {formatCurrency(BigInt(tx.amountMinorStr), tx.currency)}
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </article>
+      </div>
+
+      {/* Send again */}
+      <article className="cfm-card p-5">
+        <div className="flex items-center justify-between mb-4">
+          <h2 className="font-bold text-[0.95rem]">Send again</h2>
+          <button
+            type="button"
+            onClick={openNew}
+            className="text-xs font-semibold text-[var(--accent-red)]"
+          >
+            New transfer
+          </button>
         </div>
-      </section>
+
+        <div className="flex items-center gap-4 overflow-x-auto pb-1">
+          <button
+            type="button"
+            onClick={openNew}
+            className="w-14 h-14 rounded-full border border-dashed border-[rgba(20,20,20,0.18)] grid place-items-center text-[var(--text-muted)] hover:border-[var(--accent-red)] hover:text-[var(--accent-red)] transition-colors shrink-0"
+            aria-label="New transfer"
+          >
+            <Plus className="w-5 h-5" aria-hidden="true" />
+          </button>
+
+          {quickPeople.length === 0 ? (
+            <p className="text-sm text-[var(--text-muted)]">Recent payees show up here</p>
+          ) : (
+            quickPeople.map((tx) => (
+              <button
+                key={tx.id}
+                type="button"
+                onClick={() => {
+                  setEditingTx(tx);
+                  setDialogOpen(true);
+                }}
+                className="flex flex-col items-center gap-1.5 w-[4.25rem] shrink-0"
+                title={tx.title}
+              >
+                <span
+                  className="w-14 h-14 rounded-full grid place-items-center text-white text-sm font-bold"
+                  style={{ backgroundColor: tx.categoryColor || "#171717" }}
+                >
+                  {tx.title.slice(0, 2).toUpperCase()}
+                </span>
+                <span className="text-[11px] text-[var(--text-muted)] truncate w-full text-center">
+                  {tx.title.split(/\s+/)[0]}
+                </span>
+              </button>
+            ))
+          )}
+        </div>
+      </article>
 
       <TransactionDialog
         open={dialogOpen}

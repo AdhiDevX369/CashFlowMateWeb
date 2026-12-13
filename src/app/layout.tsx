@@ -1,5 +1,13 @@
 import type { Metadata } from "next";
+import { Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
+
+const plusJakarta = Plus_Jakarta_Sans({
+  subsets: ["latin"],
+  variable: "--font-sans",
+  display: "swap",
+  weight: ["400", "500", "600", "700", "800"],
+});
 
 export const metadata: Metadata = {
   metadataBase: new URL(
@@ -23,8 +31,8 @@ const foucPreventionScript = `
 try {
   var saved = localStorage.getItem("color-scheme");
   var meta = document.querySelector('meta[name="color-scheme"]');
-  if (meta && (saved === "light" || saved === "dark")) {
-    meta.content = saved;
+  if (meta) {
+    meta.content = saved === "dark" || saved === "light" ? saved : "light";
   }
 } catch (_) {}
 `;
@@ -35,12 +43,12 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang="en" className={plusJakarta.variable} suppressHydrationWarning>
       <head>
-        <meta name="color-scheme" content="light dark" />
+        <meta name="color-scheme" content="light" />
         <script dangerouslySetInnerHTML={{ __html: foucPreventionScript }} />
       </head>
-      <body className="antialiased selection:bg-emerald-600/20">
+      <body className="antialiased font-sans">
         <a href="#main-content" className="skip-link visually-hidden">
           Skip to main content
         </a>

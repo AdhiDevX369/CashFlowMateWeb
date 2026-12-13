@@ -1,9 +1,14 @@
 import { z } from "zod";
 
 const publicEnvSchema = z.object({
+  NEXT_PUBLIC_APP_ENV: z
+    .enum(["development", "preview", "production"])
+    .default("development"),
   NEXT_PUBLIC_APP_URL: z.string().url().default("http://localhost:3000"),
   NEXT_PUBLIC_APP_NAME: z.string().min(1).default("CashFlowMate"),
   NEXT_PUBLIC_DEFAULT_CURRENCY: z.string().min(3).max(3).default("LKR"),
+  NEXT_PUBLIC_AUTH_CALLBACK_URL: z.string().url(),
+  NEXT_PUBLIC_AUTH_RESET_CALLBACK_URL: z.string().url(),
   NEXT_PUBLIC_SUPABASE_URL: z
     .string()
     .url(
@@ -39,8 +44,11 @@ const serverEnvSchema = publicEnvSchema.extend({
   AI_PROMPT_VERSION: z.string().min(1).default("v1.0.0"),
 });
 
+function stripSlash(u: string): string {
+  return u.replace(/\/+$/, "");
+}
+
 function resolveAppUrl(): string {
-  const stripSlash = (u: string) => u.replace(/\/+$/, "");
   const raw = process.env.NEXT_PUBLIC_APP_URL?.trim();
   if (raw) {
     return stripSlash(raw.startsWith("http") ? raw : `https://${raw}`);
@@ -52,6 +60,20 @@ function resolveAppUrl(): string {
     return stripSlash(`https://${process.env.VERCEL_URL}`);
   }
   return "http://localhost:3000";
+}
+
+/** Email confirm / magic-link redirect target for Supabase Auth. */
+export function resolveAuthCallbackUrl(): string {
+  const raw = process.env.NEXT_PUBLIC_AUTH_CALLBACK_URL?.trim();
+  if (raw) return stripSlash(raw);
+  return `${resolveAppUrl()}/auth/callback`;
+}
+
+/** Password-recovery redirect target for Supabase Auth. */
+export function resolveAuthResetCallbackUrl(): string {
+  const raw = process.env.NEXT_PUBLIC_AUTH_RESET_CALLBACK_URL?.trim();
+  if (raw) return raw; // keep query string
+  return `${resolveAuthCallbackUrl()}?next=/reset-password`;
 }
 
 function resolveDatabaseUri(): string {
@@ -86,12 +108,26 @@ export function hasSupabasePublicConfig(): boolean {
   return Boolean(resolveSupabaseUrl() && resolveSupabasePublicKey());
 }
 
+function resolveAppEnv(): "development" | "preview" | "production" {
+  const raw = process.env.NEXT_PUBLIC_APP_ENV?.trim();
+  if (raw === "development" || raw === "preview" || raw === "production") {
+    return raw;
+  }
+  if (process.env.VERCEL_ENV === "production") return "production";
+  if (process.env.VERCEL_ENV === "preview") return "preview";
+  if (process.env.NODE_ENV === "production") return "production";
+  return "development";
+}
+
 export function getPublicEnv() {
   return publicEnvSchema.parse({
+    NEXT_PUBLIC_APP_ENV: resolveAppEnv(),
     NEXT_PUBLIC_APP_URL: resolveAppUrl(),
     NEXT_PUBLIC_APP_NAME: process.env.NEXT_PUBLIC_APP_NAME || "CashFlowMate",
     NEXT_PUBLIC_DEFAULT_CURRENCY:
       process.env.NEXT_PUBLIC_DEFAULT_CURRENCY || "LKR",
+    NEXT_PUBLIC_AUTH_CALLBACK_URL: resolveAuthCallbackUrl(),
+    NEXT_PUBLIC_AUTH_RESET_CALLBACK_URL: resolveAuthResetCallbackUrl(),
     NEXT_PUBLIC_SUPABASE_URL: resolveSupabaseUrl(),
     NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: resolveSupabasePublicKey(),
   });
@@ -103,10 +139,13 @@ export function getServerEnv() {
   }
 
   return serverEnvSchema.parse({
+    NEXT_PUBLIC_APP_ENV: resolveAppEnv(),
     NEXT_PUBLIC_APP_URL: resolveAppUrl(),
     NEXT_PUBLIC_APP_NAME: process.env.NEXT_PUBLIC_APP_NAME || "CashFlowMate",
     NEXT_PUBLIC_DEFAULT_CURRENCY:
       process.env.NEXT_PUBLIC_DEFAULT_CURRENCY || "LKR",
+    NEXT_PUBLIC_AUTH_CALLBACK_URL: resolveAuthCallbackUrl(),
+    NEXT_PUBLIC_AUTH_RESET_CALLBACK_URL: resolveAuthResetCallbackUrl(),
     NEXT_PUBLIC_SUPABASE_URL: resolveSupabaseUrl(),
     NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: resolveSupabasePublicKey(),
     SUPABASE_URL: resolveSupabaseUrl(),
