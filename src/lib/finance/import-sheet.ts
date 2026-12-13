@@ -4,9 +4,13 @@
  * (Bank transfers + Subscriptions + month tabs).
  */
 
+import { humanizeImportTitle } from "./humanize-title";
+
 export interface ImportDraft {
   row: number;
   title: string;
+  /** Original spreadsheet memo (used for AI polish + dedupe). */
+  rawTitle?: string;
   description: string;
   amountMajor: string;
   kind: "income" | "expense";
@@ -342,10 +346,14 @@ export function rowsFromMatrix(
     else if (!occurredAt || !/^\d{4}-\d{2}-\d{2}$/.test(occurredAt))
       error = "Bad date";
 
+    const readable = humanizeImportTitle(title);
     drafts.push({
       row: i + 1,
-      title,
-      description,
+      title: readable,
+      rawTitle: title,
+      description:
+        description ||
+        (readable !== title ? title.slice(0, 500) : ""),
       amountMajor,
       kind,
       categoryName,
@@ -508,9 +516,11 @@ function expandSubscriptions(
 
     for (const mo of targetMonths) {
       const occurredAt = `${mo.y}-${String(mo.m + 1).padStart(2, "0")}-${String(renewalDay).padStart(2, "0")}`;
+      const readable = humanizeImportTitle(service).slice(0, 120);
       drafts.push({
         row: rowCounter++,
-        title: service.slice(0, 120),
+        title: readable,
+        rawTitle: service,
         description: notes.slice(0, 500),
         amountMajor,
         kind: "expense",

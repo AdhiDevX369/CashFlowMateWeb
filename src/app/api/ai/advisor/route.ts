@@ -3,7 +3,7 @@ import { z } from "zod";
 import { requireAuthenticatedUser } from "@/lib/supabase/server";
 import { runEthicalRagAdvisor } from "@/lib/ai/rag-engine";
 
-export const maxDuration = 30;
+export const maxDuration = 60;
 
 const requestSchema = z.object({
   question: z
@@ -11,6 +11,11 @@ const requestSchema = z.object({
     .trim()
     .min(3, "Question must be at least 3 characters.")
     .max(1000, "Question cannot exceed 1000 characters."),
+  month: z
+    .string()
+    .regex(/^\d{4}-\d{2}$/)
+    .optional(),
+  refresh: z.boolean().optional(),
 });
 
 export async function POST(request: NextRequest) {
@@ -38,7 +43,10 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const result = await runEthicalRagAdvisor(user, parsed.data.question);
+    const result = await runEthicalRagAdvisor(user, parsed.data.question, {
+      month: parsed.data.month,
+      refreshKnowledge: parsed.data.refresh === true,
+    });
     return NextResponse.json(result, { status: 200 });
   } catch (err) {
     const msg =

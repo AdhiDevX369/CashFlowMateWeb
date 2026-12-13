@@ -58,12 +58,19 @@ export async function generateOpenRouterEmbedding(
   }
 }
 
+export interface OpenRouterChatOptions {
+  temperature?: number;
+  maxTokens?: number;
+  timeoutMs?: number;
+}
+
 /**
  * Requests a grounded financial advisor completion from OpenRouter using Google Gemini 3.5 Flash
  * (`google/gemini-3.5-flash` from env) with automatic resilience fallback if a regional slug is unavailable.
  */
 export async function generateOpenRouterChat(
-  messages: OpenRouterChatMessage[]
+  messages: OpenRouterChatMessage[],
+  options?: OpenRouterChatOptions
 ): Promise<OpenRouterCompletionResult> {
   const env = getServerEnv();
   if (!env.OPENROUTER_API_KEY) {
@@ -81,6 +88,9 @@ export async function generateOpenRouterChat(
   );
 
   let lastError = "OpenRouter request failed.";
+  const temperature = options?.temperature ?? 0.2;
+  const maxTokens = options?.maxTokens ?? 900;
+  const timeoutMs = options?.timeoutMs ?? 25_000;
 
   for (const modelSlug of candidateModels) {
     try {
@@ -90,10 +100,10 @@ export async function generateOpenRouterChat(
         body: JSON.stringify({
           model: modelSlug,
           messages,
-          temperature: 0.2,
-          max_tokens: 900,
+          temperature,
+          max_tokens: maxTokens,
         }),
-        signal: AbortSignal.timeout(25_000),
+        signal: AbortSignal.timeout(timeoutMs),
       });
 
       if (!res.ok) {

@@ -15,6 +15,7 @@ import {
 } from "@/lib/dsa/algorithms";
 import { formatCurrency } from "@/lib/finance/money";
 import {
+  computeCalendarMonthWindow,
   getDashboardSnapshot,
   type DashboardSnapshot,
 } from "@/lib/finance/queries";
@@ -52,7 +53,7 @@ interface ChunkRecord {
  * Builds a PII-scrubbed semantic summary chunk of the user's live cycle & budget rules,
  * and embeds any un-embedded chunks only when their SHA-256 hash has changed.
  */
-async function syncAndEmbedKnowledge(
+export async function syncAndEmbedKnowledge(
   userId: string,
   snapshot: DashboardSnapshot
 ): Promise<void> {
@@ -278,11 +279,27 @@ export async function runEthicalRagAdvisor(
     email?: string | null;
     user_metadata?: Record<string, unknown>;
   },
-  rawQuestion: string
+  rawQuestion: string,
+  options?: { month?: string; refreshKnowledge?: boolean }
 ): Promise<AdvisorTurnResponse> {
   const startedAt = Date.now();
   const env = getServerEnv();
-  const snapshot = await getDashboardSnapshot(authUser);
+  const now = new Date();
+  const monthKey =
+    options?.month && computeCalendarMonthWindow(options.month)
+      ? options.month
+      : `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}`;
+  const monthWindow = computeCalendarMonthWindow(monthKey);
+  const snapshot = await getDashboardSnapshot(
+    authUser,
+    monthWindow
+      ? { from: monthWindow.periodStart, to: monthWindow.periodEnd }
+      : undefined
+  );
+
+  if (options?.refreshKnowledge) {
+    await refreshUserAiKnowledge(authUser);
+  }
 
   // 1. Ethical Consent Gate
   if (!snapshot.profile.aiConsentEnabled) {
@@ -324,71 +341,67 @@ export async function runEthicalRagAdvisor(
   );
 
   const cur = snapshot.profile.preferredCurrency;
+  const monthLabel = new Date(
+    `${snapshot.periodStart}T12:00:00Z`
+  ).toLocaleString("en", { month: "short", year: "numeric", timeZone: "UTC" });
+
   const verifiedMetrics = {
     currency: cur,
-    period: `${snapshot.periodStart} to ${snapshot.periodEnd}`,
-    totalIncome: formatCurrency(BigInt(snapshot.summary.totalIncomeMinorStr), cur),
-    totalExpenses: formatCurrency(
-      BigInt(snapshot.summary.totalExpenseMinorStr),
-      cur
-    ),
-    pendingExpenses: formatCurrency(
-      BigInt(snapshot.summary.pendingExpenseMinorStr),
-      cur
-    ),
-    masterBudget: snapshot.summary.hasMasterBudget
+    month: monthLabel,
+    income: formatCurrency(BigInt(snapshot.summary.totalIncomeMinorStr), cur),
+    spent: formatCurrency(BigInt(snapshot.summary.totalExpenseMinorStr), cur),
+    net: formatCurrency(BigInt(snapshot.summary.netBalanceMinorStr), cur),
+    budget: snapshot.summary.hasMasterBudget
       ? formatCurrency(BigInt(snapshot.summary.masterBudgetMinorStr), cur)
-      : "None configured",
-    budgetUtilizationPct: `${snapshot.summary.budgetUtilizationPct}%`,
-    taxReserve: `${formatCurrency(BigInt(snapshot.summary.taxReserveMinorStr), cur)} (${snapshot.profile.taxRateBps / 100}%)`,
-    netBalance: formatCurrency(BigInt(snapshot.summary.netBalanceMinorStr), cur),
-    savingsRatePct: `${snapshot.summary.savingsRatePct}%`,
-    dailyBurn7d: formatCurrency(BigInt(snapshot.summary.dailyBurn7dMinorStr), cur),
-    anomaliesDetected: snapshot.anomalies.map((a) => ({
-      date: a.date,
-      amount: formatCurrency(BigInt(a.expenseMinorStr), cur),
-      zScore: a.zScore,
-    })),
-    budgetAlerts: snapshot.budgetAlerts.map((b) => ({
-      budget: b.name,
-      category: b.categoryName,
-      utilization: `${b.utilizationPct}%`,
-      remaining: formatCurrency(BigInt(b.remainingMinorStr), cur),
+      : null,
+    budgetUsedPct: snapshot.summary.budgetUtilizationPct,
+    savingsRatePct: snapshot.summary.savingsRatePct,
+    topAlerts: snapshot.budgetAlerts.slice(0, 3).map((b) => ({
+      name: b.name,
+      usedPct: b.utilizationPct,
+      left: formatCurrency(BigInt(b.remainingMinorStr), cur),
     })),
   };
 
   const contextBlock = retrieved
+    .slice(0, 3)
     .map(
       (item, idx) =>
-        `[Source S${idx + 1} | ${item.payload.sourceType} | "${item.payload.title}" | RRF=${item.rrfScore}]\n${item.payload.content}`
+        `[S${idx + 1} ${item.payload.title}]\n${item.payload.content.slice(0, 500)}`
     )
     .join("\n\n");
 
   const systemPrompt = [
-    `You are CashFlowMate Ethical AI Advisor (Prompt ${env.AI_PROMPT_VERSION}).`,
-    "STRICT ETHICAL & TRACEABILITY RULES:",
-    "1. NEVER perform your own mental arithmetic that contradicts VERIFIED_DETERMINISTIC_METRICS. Quote exact figures from VERIFIED_DETERMINISTIC_METRICS.",
-    "2. Ground every recommendation in the RETRIEVED_RAG_SOURCES and cite them inline using [S1], [S2], etc.",
-    "3. Do NOT provide regulated investment, securities, tax-evasion, or guaranteed-return advice. Remind the user briefly when relevant that insights are educational cash-flow guidance, not licensed financial advice.",
-    "4. Never ask the user for sensitive PII (account numbers, NIC, passwords, full cards). Notice any [REDACTED_*] tokens were automatically scrubbed for their privacy.",
-    "5. Keep answers concise, structured with clear bullet points, empathetic, and actionable.",
+    `CashFlowMate money coach (${env.AI_PROMPT_VERSION}).`,
+    "Reply in chat style — short and clear.",
+    "Hard rules:",
+    "- Use ONLY numbers from METRICS. Never invent math.",
+    "- Max 4 short sentences OR 4 bullets. Prefer under 80 words.",
+    "- Lead with a direct answer (Yes/No/It depends + one figure).",
+    "- Do NOT open with the date range or \"Based on your verified financial metrics…\".",
+    "- Mention the month once at most (e.g. \"in Dec\").",
+    "- Cite a source as [S1] only if you used it; skip citations if unused.",
+    "- No investment / tax-evasion advice; this is cash-flow guidance only.",
   ].join("\n");
 
   const userPrompt = [
-    "=== VERIFIED_DETERMINISTIC_METRICS (Computed via BigInt & Prefix-Sum Engine) ===",
-    JSON.stringify(verifiedMetrics, null, 2),
+    "METRICS:",
+    JSON.stringify(verifiedMetrics),
     "",
-    "=== RETRIEVED_RAG_SOURCES (pgvector HNSW + PostgreSQL FTS Hybrid RRF) ===",
-    contextBlock,
+    "SOURCES:",
+    contextBlock || "(none)",
     "",
-    "=== USER_QUESTION (PII-Scrubbed) ===",
+    "QUESTION:",
     redaction.redactedText,
   ].join("\n");
 
-  const completion = await generateOpenRouterChat([
-    { role: "system", content: systemPrompt },
-    { role: "user", content: userPrompt },
-  ]);
+  const completion = await generateOpenRouterChat(
+    [
+      { role: "system", content: systemPrompt },
+      { role: "user", content: userPrompt },
+    ],
+    { temperature: 0.25, maxTokens: 220 }
+  );
 
   const latencyMs = Date.now() - startedAt;
   const sourcesMeta: RetrievedSourceMeta[] = retrieved.map((r) => ({
@@ -432,6 +445,38 @@ export async function runEthicalRagAdvisor(
     sources: sourcesMeta,
     rateLimitRemaining: rateCheck.remaining,
   };
+}
+
+function shiftYearMonth(ym: string, delta: number): string {
+  const [y, m] = ym.split("-").map(Number);
+  const d = new Date(Date.UTC(y!, (m ?? 1) - 1 + delta, 1));
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+}
+
+/**
+ * Rebuild AI knowledge chunks from live ledger for recent calendar months.
+ * Call after imports / major money changes so chat answers stay current.
+ */
+export async function refreshUserAiKnowledge(authUser: {
+  id: string;
+  email?: string | null;
+  user_metadata?: Record<string, unknown>;
+}): Promise<{ ok: true; months: string[] }> {
+  const now = new Date();
+  const current = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}`;
+  const months = [0, 1, 2, 3].map((i) => shiftYearMonth(current, -i));
+
+  for (const ym of months) {
+    const window = computeCalendarMonthWindow(ym);
+    if (!window) continue;
+    const snapshot = await getDashboardSnapshot(authUser, {
+      from: window.periodStart,
+      to: window.periodEnd,
+    });
+    await syncAndEmbedKnowledge(authUser.id, snapshot);
+  }
+
+  return { ok: true, months };
 }
 
 export async function getUserAiAuditHistory(userId: string) {

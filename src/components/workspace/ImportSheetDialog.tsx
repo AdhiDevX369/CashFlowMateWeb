@@ -93,7 +93,7 @@ export function ImportSheetDialog({
     startTransition(async () => {
       const res = await importTransactionsAction(
         valid.map((d) => ({
-          title: d.title,
+          title: d.rawTitle || d.title,
           description: d.description,
           amountMajor: d.amountMajor,
           kind: d.kind,
@@ -127,8 +127,8 @@ export function ImportSheetDialog({
               Import from Excel
             </h1>
             <p className="text-sm text-[var(--text-muted)] mt-0.5">
-              Works with bank export CSV and expense workbooks (Bank transfers +
-              Subscriptions sheets).
+              Bank transfers + subscriptions. Titles are cleaned to readable
+              names (AI polish on import).
             </p>
           </div>
           <button

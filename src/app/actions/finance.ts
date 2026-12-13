@@ -27,6 +27,9 @@ import {
 } from "@/lib/finance/queries";
 import { createHash } from "node:crypto";
 import { redactPii } from "@/lib/ai/pii-redactor";
+import { polishImportTitles } from "@/lib/ai/polish-titles";
+import { humanizeImportTitle } from "@/lib/finance/humanize-title";
+import { refreshUserAiKnowledge } from "@/lib/ai/rag-engine";
 
 export interface ActionResult {
   ok: boolean;
@@ -41,6 +44,18 @@ function revalidateFinanceViews() {
   revalidatePath("/reports");
   revalidatePath("/advisor");
   revalidatePath("/settings");
+}
+
+async function refreshAiAfterMoneyChange(user: {
+  id: string;
+  email?: string | null;
+  user_metadata?: Record<string, unknown>;
+}) {
+  try {
+    await refreshUserAiKnowledge(user);
+  } catch {
+    // Money write still succeeds if AI sync is unavailable
+  }
 }
 
 export async function upsertTransactionAction(
@@ -111,6 +126,7 @@ export async function upsertTransactionAction(
     }
 
     revalidateFinanceViews();
+    await refreshAiAfterMoneyChange(user);
     return {
       ok: true,
       message: data.id ? "Transaction updated." : "Transaction recorded.",
@@ -138,6 +154,7 @@ export async function deleteTransactionAction(
     .where(and(eq(transactions.id, txId), eq(transactions.userId, user.id)));
 
   revalidateFinanceViews();
+  await refreshAiAfterMoneyChange(user);
   return { ok: true, message: "Transaction deleted." };
 }
 
@@ -202,21 +219,20 @@ export async function importTransactionsAction(
 
   let imported = 0;
   let skipped = 0;
-  const batch: Array<{
-    userId: string;
+
+  type ParsedImportRow = {
+    originalTitle: string;
     title: string;
     description: string | null;
     amountMinor: bigint;
-    currency: string;
     kind: "income" | "expense";
-    status: "done";
-    groupType: "personal" | "work" | "donation" | "investment" | "custom";
     categoryId: string | null;
+    categoryName: string | null;
     occurredAt: string;
-    isRecurring: boolean;
-    recurringInterval: null;
-    idempotencyKey: string;
-  }> = [];
+    amountMajor: string;
+  };
+
+  const parsedRows: ParsedImportRow[] = [];
 
   for (const raw of rawRows) {
     const parsed = importRowSchema.safeParse(raw);
@@ -239,16 +255,59 @@ export async function importTransactionsAction(
 
     const catName = row.categoryName?.trim() || null;
     const categoryId = resolveCategory(catName, row.kind);
+    const originalTitle = row.title.trim();
 
+    parsedRows.push({
+      originalTitle,
+      title: humanizeImportTitle(originalTitle),
+      description: row.description || null,
+      amountMinor,
+      kind: row.kind,
+      categoryId,
+      categoryName: catName,
+      occurredAt: row.occurredAt,
+      amountMajor: row.amountMajor,
+    });
+  }
+
+  // AI polish titles (batch); falls back to deterministic humanize
+  const polishedMap = await polishImportTitles(
+    parsedRows.map((r) => r.originalTitle)
+  );
+
+  const batch: Array<{
+    userId: string;
+    title: string;
+    description: string | null;
+    amountMinor: bigint;
+    currency: string;
+    kind: "income" | "expense";
+    status: "done";
+    groupType: "personal" | "work" | "donation" | "investment" | "custom";
+    categoryId: string | null;
+    occurredAt: string;
+    isRecurring: boolean;
+    recurringInterval: null;
+    idempotencyKey: string;
+  }> = [];
+
+  for (const row of parsedRows) {
+    const polished =
+      polishedMap.get(row.originalTitle) || humanizeImportTitle(row.originalTitle);
+    const description =
+      row.description ||
+      (polished !== row.originalTitle ? row.originalTitle.slice(0, 500) : null);
+
+    // Idempotency on original memo so re-import after polish still dedupes
     const idempotencyKey = createHash("sha256")
       .update(
         [
           user.id,
           row.occurredAt,
-          row.title.toLowerCase(),
+          row.originalTitle.toLowerCase(),
           row.kind,
           row.amountMajor,
-          catName || "",
+          row.categoryName || "",
         ].join("|")
       )
       .digest("hex")
@@ -256,14 +315,14 @@ export async function importTransactionsAction(
 
     batch.push({
       userId: user.id,
-      title: row.title,
-      description: row.description || null,
-      amountMinor,
+      title: polished.slice(0, 120),
+      description,
+      amountMinor: row.amountMinor,
       currency: profile.preferredCurrency,
       kind: row.kind,
       status: "done",
       groupType: "personal",
-      categoryId,
+      categoryId: row.categoryId,
       occurredAt: row.occurredAt,
       isRecurring: false,
       recurringInterval: null,
@@ -294,13 +353,16 @@ export async function importTransactionsAction(
     }
 
     revalidateFinanceViews();
+
+    await refreshAiAfterMoneyChange(user);
+
     return {
       ok: true,
       imported,
       skipped,
-      message: `Imported ${imported} transaction${imported === 1 ? "" : "s"}${
+      message: `Imported ${imported} transaction${imported === 1 ? "" : "s"} with readable titles${
         skipped ? ` · skipped ${skipped}` : ""
-      }.`,
+      }. AI knowledge updated.`,
     };
   } catch (err) {
     return {
@@ -737,6 +799,7 @@ export async function seedSampleDatasetAction(): Promise<ActionResult> {
     });
 
   revalidateFinanceViews();
+  await refreshAiAfterMoneyChange(user);
   return {
     ok: true,
     message: "Sample dynamic budgets and transactions loaded!",

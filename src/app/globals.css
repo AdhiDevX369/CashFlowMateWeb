@@ -413,6 +413,123 @@ dialog::backdrop {
   animation: soft-enter 180ms var(--ease-out) both;
 }
 
+/* —— Money chat micro-frontend shell —— */
+.cfm-chat-shell {
+  display: flex;
+  flex-direction: column;
+  height: calc(100dvh - 4.5rem);
+  max-height: calc(100dvh - 4.5rem);
+  background: var(--bg-surface);
+  border-radius: 0;
+  overflow: hidden;
+}
+
+@media (min-width: 1024px) {
+  .cfm-chat-shell {
+    margin: 0 1rem 1rem 0;
+    border-radius: 1.75rem;
+    height: calc(100dvh - 5.5rem);
+    max-height: calc(100dvh - 5.5rem);
+    box-shadow: var(--shadow-card);
+  }
+}
+
+.cfm-chat-topbar {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 1rem 1.1rem 0.65rem;
+  border-bottom: 1px solid var(--border-hairline);
+  background: var(--bg-surface);
+}
+
+.cfm-chat-months {
+  display: flex;
+  gap: 0.15rem;
+  padding: 0.55rem 1rem 0.25rem;
+  overflow-x: auto;
+}
+
+.cfm-chat-scroll {
+  flex: 1;
+  overflow-y: auto;
+  padding: 0.85rem 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+  background:
+    radial-gradient(ellipse at top, rgba(224, 61, 61, 0.04), transparent 55%),
+    var(--bg-chip);
+}
+
+.cfm-chat-bubble {
+  max-width: 85%;
+  padding: 0.7rem 1rem;
+  font-size: 0.9rem;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.cfm-chat-bubble-user {
+  border-radius: 1.25rem 1.25rem 0.4rem 1.25rem;
+  background: var(--sidebar-bg);
+  color: #fff;
+}
+
+.cfm-chat-bubble-ai {
+  border-radius: 1.25rem 1.25rem 1.25rem 0.4rem;
+  background: var(--bg-surface);
+  color: var(--text-main);
+  box-shadow: 0 1px 2px rgba(20, 20, 20, 0.04);
+}
+
+.cfm-chat-composer {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.5rem;
+  padding: 0.75rem 1rem 1rem;
+  border-top: 1px solid var(--border-hairline);
+  background: var(--bg-surface);
+}
+
+.cfm-chat-typing {
+  display: inline-flex;
+  gap: 0.28rem;
+  align-items: center;
+  min-height: 1.1rem;
+}
+
+.cfm-chat-typing i {
+  width: 0.35rem;
+  height: 0.35rem;
+  border-radius: 9999px;
+  background: var(--text-soft);
+  animation: chat-dot 1s var(--ease-out) infinite;
+}
+
+.cfm-chat-typing i:nth-child(2) {
+  animation-delay: 120ms;
+}
+
+.cfm-chat-typing i:nth-child(3) {
+  animation-delay: 240ms;
+}
+
+@keyframes chat-dot {
+  0%,
+  80%,
+  100% {
+    opacity: 0.35;
+    transform: translateY(0);
+  }
+  40% {
+    opacity: 1;
+    transform: translateY(-2px);
+  }
+}
+
 .cfm-nav-progress {
   position: fixed;
   inset-inline: 0;
@@ -465,7 +582,8 @@ dialog::backdrop {
 @media (prefers-reduced-motion: reduce) {
   .cfm-enter,
   .cfm-stat,
-  .cfm-nav-progress {
+  .cfm-nav-progress,
+  .cfm-chat-typing i {
     animation: none;
   }
 

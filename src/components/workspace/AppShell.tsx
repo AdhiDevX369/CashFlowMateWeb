@@ -56,6 +56,7 @@ export function AppShell({
 
   const greeting = useMemo(() => greetingForHour(new Date().getHours()), []);
   const firstName = profile.displayName.split(/\s+/)[0] || profile.displayName;
+  const isAdvisor = pathname.startsWith("/advisor");
 
   useEffect(() => {
     setPendingHref(null);
@@ -237,8 +238,12 @@ export function AppShell({
         </div>
       </dialog>
 
-      <div className="min-w-0 flex flex-col">
-        <header className="no-print sticky top-0 z-20 px-4 sm:px-6 xl:px-8 pt-5 pb-2 bg-[var(--bg-canvas)]/85 backdrop-blur-md">
+      <div className="min-w-0 flex flex-col min-h-0">
+        <header
+          className={`no-print sticky top-0 z-20 px-4 sm:px-6 xl:px-8 bg-[var(--bg-canvas)]/85 backdrop-blur-md ${
+            isAdvisor ? "pt-3 pb-1" : "pt-5 pb-2"
+          }`}
+        >
           <div className="flex items-center justify-between gap-4 max-w-[1180px]">
             <div className="flex items-center gap-3 min-w-0">
               <button
@@ -250,7 +255,7 @@ export function AppShell({
                 <Menu className="w-5 h-5" aria-hidden="true" />
               </button>
               <h1 className="text-[1.35rem] sm:text-[1.65rem] font-extrabold tracking-tight truncate">
-                {greeting}, {firstName}
+                {isAdvisor ? "Advisor" : `${greeting}, ${firstName}`}
               </h1>
             </div>
 
@@ -298,9 +303,11 @@ export function AppShell({
         </header>
 
         <main
-          className={`flex-1 px-4 sm:px-6 xl:px-8 pb-8 pt-3 max-w-[1180px] w-full transition-opacity duration-150 ${
-            isNavigating ? "opacity-60" : "opacity-100"
-          }`}
+          className={`flex-1 w-full transition-opacity duration-150 ${
+            isAdvisor
+              ? "px-0 sm:px-0 pb-0 pt-0 max-w-none min-h-0 flex flex-col"
+              : "px-4 sm:px-6 xl:px-8 pb-8 pt-3 max-w-[1180px]"
+          } ${isNavigating ? "opacity-60" : "opacity-100"}`}
         >
           {children}
         </main>
