@@ -386,7 +386,7 @@ dialog::backdrop {
 @keyframes soft-enter {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(4px);
   }
   to {
     opacity: 1;
@@ -394,12 +394,78 @@ dialog::backdrop {
   }
 }
 
+@keyframes nav-progress {
+  0% {
+    transform: scaleX(0.08);
+    opacity: 1;
+  }
+  60% {
+    transform: scaleX(0.72);
+    opacity: 1;
+  }
+  100% {
+    transform: scaleX(1);
+    opacity: 0.85;
+  }
+}
+
 .cfm-enter {
-  animation: soft-enter 420ms var(--ease-out) both;
+  animation: soft-enter 180ms var(--ease-out) both;
+}
+
+.cfm-nav-progress {
+  position: fixed;
+  inset-inline: 0;
+  top: 0;
+  z-index: 100;
+  height: 2px;
+  transform-origin: left center;
+  background: linear-gradient(
+    90deg,
+    var(--accent-red),
+    #ff8a80 55%,
+    var(--accent-yellow)
+  );
+  animation: nav-progress 900ms var(--ease-out) infinite alternate;
+  pointer-events: none;
+}
+
+.cfm-stat {
+  background: var(--bg-surface);
+  border-radius: 1.35rem;
+  padding: 1rem 1.15rem;
+  box-shadow: var(--shadow-card);
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  animation: soft-enter 220ms var(--ease-out) both;
+}
+
+.cfm-stat-delay-1 { animation-delay: 20ms; }
+.cfm-stat-delay-2 { animation-delay: 40ms; }
+.cfm-stat-delay-3 { animation-delay: 60ms; }
+.cfm-stat-delay-4 { animation-delay: 80ms; }
+
+.cfm-stat-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.cfm-stat-value {
+  font-size: 1.15rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .cfm-enter {
+  .cfm-enter,
+  .cfm-stat,
+  .cfm-nav-progress {
     animation: none;
   }
 

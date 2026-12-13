@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -51,31 +51,64 @@ export function AppShell({
   const router = useRouter();
   const mobileDrawerRef = useRef<HTMLDialogElement>(null);
   const [query, setQuery] = useState("");
+  const [pendingHref, setPendingHref] = useState<string | null>(null);
+  const [isNavigating, startNav] = useTransition();
 
   const greeting = useMemo(() => greetingForHour(new Date().getHours()), []);
   const firstName = profile.displayName.split(/\s+/)[0] || profile.displayName;
 
+  useEffect(() => {
+    setPendingHref(null);
+  }, [pathname]);
+
+  useEffect(() => {
+    for (const item of NAV_ITEMS) {
+      router.prefetch(item.href);
+    }
+    router.prefetch("/advisor");
+  }, [router]);
+
   const openMobileMenu = () => mobileDrawerRef.current?.showModal();
   const closeMobileMenu = () => mobileDrawerRef.current?.close();
+
+  const go = (href: string, onDone?: () => void) => {
+    if (href === pathname) {
+      onDone?.();
+      return;
+    }
+    setPendingHref(href);
+    onDone?.();
+    startNav(() => {
+      router.push(href);
+    });
+  };
 
   const onSearch = (e: React.FormEvent) => {
     e.preventDefault();
     const q = query.trim();
-    router.push(q ? `/transactions?q=${encodeURIComponent(q)}` : "/transactions");
+    go(q ? `/transactions?q=${encodeURIComponent(q)}` : "/transactions");
+  };
+
+  const isActive = (href: string) => {
+    const current = pendingHref || pathname;
+    return current === href || current.startsWith(`${href}/`);
   };
 
   const nav = (onNavigate?: () => void) => (
     <ul className="space-y-1" role="list">
       {NAV_ITEMS.map((item) => {
         const Icon = item.icon;
-        const active =
-          pathname === item.href || pathname.startsWith(`${item.href}/`);
+        const active = isActive(item.href);
         return (
           <li key={item.href}>
             <Link
               href={item.href}
+              prefetch
               aria-current={active ? "page" : undefined}
-              onClick={onNavigate}
+              onClick={(e) => {
+                e.preventDefault();
+                go(item.href, onNavigate);
+              }}
               className="cfm-nav-link"
             >
               <Icon className="w-[18px] h-[18px] shrink-0" aria-hidden="true" />
@@ -89,9 +122,25 @@ export function AppShell({
 
   return (
     <div className="min-h-dvh bg-[var(--bg-canvas)] lg:grid lg:grid-cols-[15rem_1fr] xl:grid-cols-[16rem_1fr]">
+      {(isNavigating || pendingHref) && (
+        <div
+          className="cfm-nav-progress"
+          role="progressbar"
+          aria-label="Loading page"
+        />
+      )}
+
       <aside className="no-print hidden lg:flex flex-col bg-[var(--sidebar-bg)] m-3 mr-0 rounded-[1.75rem] p-5 justify-between sticky top-3 h-[calc(100dvh-1.5rem)]">
         <div className="space-y-9">
-          <Link href="/dashboard" className="flex items-center gap-3 px-1">
+          <Link
+            href="/dashboard"
+            prefetch
+            onClick={(e) => {
+              e.preventDefault();
+              go("/dashboard");
+            }}
+            className="flex items-center gap-3 px-1"
+          >
             <span className="w-9 h-9 rounded-full bg-[var(--accent-red)] text-white grid place-items-center text-[13px] font-extrabold tracking-tight">
               CF
             </span>
@@ -105,6 +154,11 @@ export function AppShell({
         <div className="space-y-3">
           <Link
             href="/advisor"
+            prefetch
+            onClick={(e) => {
+              e.preventDefault();
+              go("/advisor");
+            }}
             className="flex items-center gap-3 rounded-2xl bg-white/[0.06] p-3.5 hover:bg-white/[0.09] transition-colors"
           >
             <span className="w-10 h-10 rounded-xl bg-[var(--accent-yellow)] text-[#171717] grid place-items-center shrink-0">
@@ -158,7 +212,11 @@ export function AppShell({
             <nav aria-label="Mobile workspace">{nav(closeMobileMenu)}</nav>
             <Link
               href="/advisor"
-              onClick={closeMobileMenu}
+              prefetch
+              onClick={(e) => {
+                e.preventDefault();
+                go("/advisor", closeMobileMenu);
+              }}
               className="flex items-center gap-3 rounded-2xl bg-white/[0.06] p-3.5"
             >
               <span className="w-9 h-9 rounded-xl bg-[var(--accent-yellow)] text-[#171717] grid place-items-center">
@@ -225,6 +283,11 @@ export function AppShell({
 
               <Link
                 href="/settings"
+                prefetch
+                onClick={(e) => {
+                  e.preventDefault();
+                  go("/settings");
+                }}
                 className="w-[42px] h-[42px] rounded-full bg-[var(--sidebar-bg)] text-white grid place-items-center text-[11px] font-bold shrink-0"
                 aria-label="Profile"
               >
@@ -234,7 +297,11 @@ export function AppShell({
           </div>
         </header>
 
-        <main className="flex-1 px-4 sm:px-6 xl:px-8 pb-8 pt-3 max-w-[1180px] w-full">
+        <main
+          className={`flex-1 px-4 sm:px-6 xl:px-8 pb-8 pt-3 max-w-[1180px] w-full transition-opacity duration-150 ${
+            isNavigating ? "opacity-60" : "opacity-100"
+          }`}
+        >
           {children}
         </main>
       </div>

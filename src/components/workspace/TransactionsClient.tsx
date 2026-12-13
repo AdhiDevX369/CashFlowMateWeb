@@ -8,6 +8,7 @@ import {
   Pencil,
   Trash2,
   Download,
+  Upload,
   ChevronRight,
   RotateCcw,
 } from "lucide-react";
@@ -15,6 +16,7 @@ import type { CategoryDTO, TransactionDTO } from "@/lib/finance/queries";
 import { formatCurrency } from "@/lib/finance/money";
 import { deleteTransactionAction } from "@/app/actions/finance";
 import { TransactionDialog } from "./TransactionDialog";
+import { ImportSheetDialog } from "./ImportSheetDialog";
 
 export function TransactionsClient({
   items,
@@ -40,6 +42,7 @@ export function TransactionsClient({
   };
 }) {
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [editingTx, setEditingTx] = useState<TransactionDTO | null>(null);
   const [deletingTx, setDeletingTx] = useState<TransactionDTO | null>(null);
   const [isPending, startTransition] = useTransition();
@@ -107,14 +110,22 @@ export function TransactionsClient({
             tabIndex={-1}
             className="text-2xl sm:text-3xl font-extrabold tracking-tight"
           >
-            Transactions Explorer
+            Transactions
           </h1>
           <p className="text-sm text-[var(--text-muted)]">
-            Composite B-Tree keyset-paginated ledger · O(log N) cursor queries
+            Search, add, or import from Excel.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => setImportOpen(true)}
+            className="cfm-btn-secondary text-sm"
+          >
+            <Upload className="w-4 h-4" aria-hidden="true" />
+            Import Excel
+          </button>
           <button
             type="button"
             onClick={exportCsv}
@@ -122,7 +133,7 @@ export function TransactionsClient({
             className="cfm-btn-secondary text-sm"
           >
             <Download className="w-4 h-4" aria-hidden="true" />
-            Export CSV
+            Export
           </button>
           <button
             type="button"
@@ -133,7 +144,7 @@ export function TransactionsClient({
             className="cfm-btn-primary text-sm"
           >
             <Plus className="w-4 h-4" aria-hidden="true" />
-            Add Transaction
+            Add
           </button>
         </div>
       </div>
@@ -380,6 +391,12 @@ export function TransactionsClient({
         categories={categories}
         currency={currency}
         initialTx={editingTx}
+      />
+
+      <ImportSheetDialog
+        open={importOpen}
+        onClose={() => setImportOpen(false)}
+        categories={categories}
       />
 
       <dialog

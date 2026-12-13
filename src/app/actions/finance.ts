@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { and, eq } from "drizzle-orm";
+import { z } from "zod";
 import { db } from "@/lib/db";
 import {
   budgets,
@@ -138,6 +139,177 @@ export async function deleteTransactionAction(
 
   revalidateFinanceViews();
   return { ok: true, message: "Transaction deleted." };
+}
+
+const importRowSchema = z.object({
+  title: z.string().trim().min(2).max(120),
+  description: z.string().trim().max(500).optional().nullable(),
+  amountMajor: z
+    .string()
+    .trim()
+    .regex(/^\d+(?:\.\d{1,2})?$/),
+  kind: z.enum(["income", "expense"]),
+  categoryName: z.string().trim().max(50).optional().nullable(),
+  occurredAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+});
+
+export async function importTransactionsAction(
+  rawRows: unknown
+): Promise<ActionResult & { imported?: number; skipped?: number }> {
+  const user = await requireAuthenticatedUser();
+  if (!user) return { ok: false, error: "Authentication required." };
+
+  if (!Array.isArray(rawRows) || rawRows.length === 0) {
+    return { ok: false, error: "No rows to import." };
+  }
+  if (rawRows.length > 500) {
+    return { ok: false, error: "Max 500 rows per import." };
+  }
+
+  const profile = await ensureUserWorkspace(user);
+  const userCats = await db
+    .select()
+    .from(categories)
+    .where(eq(categories.userId, user.id));
+
+  const catByKey = new Map(
+    userCats.map((c) => [`${c.kind}:${c.name.trim().toLowerCase()}`, c])
+  );
+  const catByName = new Map(
+    userCats.map((c) => [c.name.trim().toLowerCase(), c])
+  );
+
+  const resolveCategory = (
+    name: string | null | undefined,
+    kind: "income" | "expense"
+  ): string | null => {
+    if (!name?.trim()) return null;
+    const raw = name.trim();
+    const lower = raw.toLowerCase();
+    const keyed = catByKey.get(`${kind}:${lower}`);
+    if (keyed) return keyed.id;
+    const exact = catByName.get(lower);
+    if (exact) return exact.id;
+    // substring soft match (Entertainment → Entertainment & Leisure)
+    const soft = userCats.find(
+      (c) =>
+        c.kind === kind &&
+        (c.name.toLowerCase().includes(lower) ||
+          lower.includes(c.name.toLowerCase().split("&")[0]!.trim()))
+    );
+    return soft?.id ?? null;
+  };
+
+  let imported = 0;
+  let skipped = 0;
+  const batch: Array<{
+    userId: string;
+    title: string;
+    description: string | null;
+    amountMinor: bigint;
+    currency: string;
+    kind: "income" | "expense";
+    status: "done";
+    groupType: "personal" | "work" | "donation" | "investment" | "custom";
+    categoryId: string | null;
+    occurredAt: string;
+    isRecurring: boolean;
+    recurringInterval: null;
+    idempotencyKey: string;
+  }> = [];
+
+  for (const raw of rawRows) {
+    const parsed = importRowSchema.safeParse(raw);
+    if (!parsed.success) {
+      skipped += 1;
+      continue;
+    }
+    const row = parsed.data;
+    let amountMinor: bigint;
+    try {
+      amountMinor = parseMajorToMinor(row.amountMajor);
+    } catch {
+      skipped += 1;
+      continue;
+    }
+    if (amountMinor <= 0n) {
+      skipped += 1;
+      continue;
+    }
+
+    const catName = row.categoryName?.trim() || null;
+    const categoryId = resolveCategory(catName, row.kind);
+
+    const idempotencyKey = createHash("sha256")
+      .update(
+        [
+          user.id,
+          row.occurredAt,
+          row.title.toLowerCase(),
+          row.kind,
+          row.amountMajor,
+          catName || "",
+        ].join("|")
+      )
+      .digest("hex")
+      .slice(0, 40);
+
+    batch.push({
+      userId: user.id,
+      title: row.title,
+      description: row.description || null,
+      amountMinor,
+      currency: profile.preferredCurrency,
+      kind: row.kind,
+      status: "done",
+      groupType: "personal",
+      categoryId,
+      occurredAt: row.occurredAt,
+      isRecurring: false,
+      recurringInterval: null,
+      idempotencyKey,
+    });
+  }
+
+  if (batch.length === 0) {
+    return {
+      ok: false,
+      error: "No valid rows to import.",
+      imported: 0,
+      skipped,
+    };
+  }
+
+  try {
+    const CHUNK = 100;
+    for (let i = 0; i < batch.length; i += CHUNK) {
+      const slice = batch.slice(i, i + CHUNK);
+      await db
+        .insert(transactions)
+        .values(slice)
+        .onConflictDoNothing({
+          target: [transactions.userId, transactions.idempotencyKey],
+        });
+      imported += slice.length;
+    }
+
+    revalidateFinanceViews();
+    return {
+      ok: true,
+      imported,
+      skipped,
+      message: `Imported ${imported} transaction${imported === 1 ? "" : "s"}${
+        skipped ? ` · skipped ${skipped}` : ""
+      }.`,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "Import failed.",
+      imported,
+      skipped,
+    };
+  }
 }
 
 export async function upsertBudgetAction(

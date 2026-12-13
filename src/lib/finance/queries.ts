@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { and, desc, eq, gte, lte, or, lt, ilike, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import {
@@ -196,29 +197,22 @@ const DEFAULT_CATEGORIES: Array<{
   },
 ];
 
-export async function ensureUserWorkspace(authUser: {
-  id: string;
-  email?: string | null;
-  user_metadata?: Record<string, unknown>;
-}): Promise<UserWorkspaceProfile> {
+const ensureUserWorkspaceCached = cache(async function ensureUserWorkspaceCached(
+  userId: string,
+  email: string | null,
+  displayNameHint: string
+): Promise<UserWorkspaceProfile> {
   const existing = await db.query.profiles.findFirst({
-    where: eq(profiles.id, authUser.id),
+    where: eq(profiles.id, userId),
   });
 
   if (!existing) {
-    const metaName =
-      typeof authUser.user_metadata?.display_name === "string"
-        ? authUser.user_metadata.display_name
-        : typeof authUser.user_metadata?.full_name === "string"
-          ? authUser.user_metadata.full_name
-          : authUser.email?.split("@")[0] || "CashFlow Member";
-
     await db
       .insert(profiles)
       .values({
-        id: authUser.id,
-        email: authUser.email ?? null,
-        displayName: metaName,
+        id: userId,
+        email,
+        displayName: displayNameHint || "CashFlow Member",
         preferredCurrency:
           process.env.NEXT_PUBLIC_DEFAULT_CURRENCY?.slice(0, 3).toUpperCase() ||
           "LKR",
@@ -229,7 +223,7 @@ export async function ensureUserWorkspace(authUser: {
   const existingCats = await db
     .select({ id: categories.id })
     .from(categories)
-    .where(eq(categories.userId, authUser.id))
+    .where(eq(categories.userId, userId))
     .limit(1);
 
   if (existingCats.length === 0) {
@@ -237,7 +231,7 @@ export async function ensureUserWorkspace(authUser: {
       .insert(categories)
       .values(
         DEFAULT_CATEGORIES.map((c) => ({
-          userId: authUser.id,
+          userId,
           name: c.name,
           kind: c.kind,
           groupType: c.groupType,
@@ -249,18 +243,37 @@ export async function ensureUserWorkspace(authUser: {
   }
 
   const profile = await db.query.profiles.findFirst({
-    where: eq(profiles.id, authUser.id),
+    where: eq(profiles.id, userId),
   });
 
   return {
-    id: authUser.id,
-    email: profile?.email ?? authUser.email ?? null,
+    id: userId,
+    email: profile?.email ?? email,
     displayName: profile?.displayName ?? "CashFlow Member",
     preferredCurrency: profile?.preferredCurrency ?? "LKR",
     billingCycleDay: profile?.billingCycleDay ?? 1,
     taxRateBps: profile?.taxRateBps ?? 0,
     aiConsentEnabled: profile?.aiConsentEnabled ?? false,
   };
+});
+
+export async function ensureUserWorkspace(authUser: {
+  id: string;
+  email?: string | null;
+  user_metadata?: Record<string, unknown>;
+}): Promise<UserWorkspaceProfile> {
+  const metaName =
+    typeof authUser.user_metadata?.display_name === "string"
+      ? authUser.user_metadata.display_name
+      : typeof authUser.user_metadata?.full_name === "string"
+        ? authUser.user_metadata.full_name
+        : authUser.email?.split("@")[0] || "CashFlow Member";
+
+  return ensureUserWorkspaceCached(
+    authUser.id,
+    authUser.email ?? null,
+    metaName
+  );
 }
 
 export function computeCurrentBillingWindow(

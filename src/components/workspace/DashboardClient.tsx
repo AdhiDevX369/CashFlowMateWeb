@@ -5,13 +5,14 @@ import Link from "next/link";
 import {
   ArrowUpRight,
   ArrowDownLeft,
-  CreditCard,
+  Wallet,
   PieChart,
   AlertTriangle,
   Send,
-  Pencil,
-  SlidersHorizontal,
   Plus,
+  TrendingUp,
+  TrendingDown,
+  Sparkles,
 } from "lucide-react";
 import type { DashboardSnapshot, TransactionDTO } from "@/lib/finance/queries";
 import { formatCurrency } from "@/lib/finance/money";
@@ -29,18 +30,26 @@ function dayNum(iso: string) {
   return Number.isNaN(d.getTime()) ? iso.slice(-2) : String(d.getDate());
 }
 
+function greetingForHour(h: number) {
+  if (h < 12) return "Good morning";
+  if (h < 17) return "Good afternoon";
+  return "Good evening";
+}
+
 function SpendBars({
   series,
   active,
   onSelect,
+  currency,
 }: {
   series: Array<{ date: string; expense: number }>;
   active: string | null;
   onSelect: (date: string) => void;
+  currency: string;
 }) {
   if (series.length === 0) {
     return (
-      <div className="h-44 grid place-items-center text-sm text-[var(--text-muted)]">
+      <div className="h-48 grid place-items-center text-sm text-[var(--text-muted)]">
         No spending this cycle yet
       </div>
     );
@@ -48,39 +57,58 @@ function SpendBars({
 
   const max = Math.max(1, ...series.map((s) => s.expense));
   const showEvery = Math.ceil(series.length / 10);
+  const activeRow = series.find((s) => s.date === active);
 
   return (
-    <div className="h-44 flex items-end gap-[3px] sm:gap-1.5 pt-2" role="img" aria-label="Daily spending">
-      {series.map((row, i) => {
-        const h = Math.max(6, (row.expense / max) * 100);
-        const selected = row.date === active;
-        return (
-          <button
-            key={row.date}
-            type="button"
-            onClick={() => onSelect(row.date)}
-            className="group relative flex-1 min-w-0 h-full flex flex-col justify-end items-center gap-1.5"
-            aria-pressed={selected}
-            aria-label={`${row.date}: ${row.expense}`}
-          >
-            <span
-              className={`w-full max-w-[14px] rounded-full transition-[height,background-color] duration-300 ease-out ${
-                selected
-                  ? "bg-[var(--accent-red)]"
-                  : "bg-[var(--bg-muted)] group-hover:bg-[#d4cfc4]"
-              }`}
-              style={{ height: `${h}%` }}
-            />
-            {i % showEvery === 0 || i === series.length - 1 ? (
-              <span className="text-[10px] text-[var(--text-soft)] leading-none">
-                {dayNum(row.date)}
-              </span>
-            ) : (
-              <span className="h-2.5" />
-            )}
-          </button>
-        );
-      })}
+    <div className="space-y-2">
+      <div className="h-7 flex items-end">
+        {activeRow ? (
+          <p className="text-sm font-semibold tabular-nums animate-[soft-enter_280ms_var(--ease-out)]">
+            {formatCurrency(BigInt(Math.round(activeRow.expense * 100)), currency)}
+            <span className="text-[var(--text-muted)] font-medium ml-2 text-xs">
+              {activeRow.date}
+            </span>
+          </p>
+        ) : (
+          <p className="text-xs text-[var(--text-soft)]">Tap a bar to inspect a day</p>
+        )}
+      </div>
+      <div
+        className="h-44 flex items-end gap-[3px] sm:gap-1.5"
+        role="img"
+        aria-label="Daily spending"
+      >
+        {series.map((row, i) => {
+          const h = Math.max(6, (row.expense / max) * 100);
+          const selected = row.date === active;
+          return (
+            <button
+              key={row.date}
+              type="button"
+              onClick={() => onSelect(row.date)}
+              className="group relative flex-1 min-w-0 h-full flex flex-col justify-end items-center gap-1.5"
+              aria-pressed={selected}
+              aria-label={`${row.date}: ${row.expense}`}
+            >
+              <span
+                className={`w-full max-w-[14px] rounded-full transition-[height,background-color,transform] duration-300 ease-out ${
+                  selected
+                    ? "bg-[var(--accent-red)] scale-x-110"
+                    : "bg-[var(--bg-muted)] group-hover:bg-[#d4cfc4]"
+                }`}
+                style={{ height: `${h}%` }}
+              />
+              {i % showEvery === 0 || i === series.length - 1 ? (
+                <span className="text-[10px] text-[var(--text-soft)] leading-none">
+                  {dayNum(row.date)}
+                </span>
+              ) : (
+                <span className="h-2.5" />
+              )}
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 }
@@ -107,7 +135,13 @@ function Donut({
   }
 
   return (
-    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="-rotate-90" aria-hidden="true">
+    <svg
+      width={size}
+      height={size}
+      viewBox={`0 0 ${size} ${size}`}
+      className="-rotate-90"
+      aria-hidden="true"
+    >
       {slices.map((cat, i) => {
         const pct = Math.max(0, Math.min(100, cat.percentage)) / 100;
         const dash = pct * c;
@@ -125,6 +159,7 @@ function Donut({
             strokeWidth={stroke}
             strokeDasharray={`${dash} ${gap}`}
             strokeDashoffset={-cur}
+            className="transition-[stroke-dasharray] duration-500"
           />
         );
       })}
@@ -140,6 +175,9 @@ export function DashboardClient({ snapshot }: { snapshot: DashboardSnapshot }) {
   const [editingTx, setEditingTx] = useState<TransactionDTO | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [activeBar, setActiveBar] = useState<string | null>(null);
+
+  const firstName = profile.displayName.split(/\s+/)[0] || "there";
+  const greeting = greetingForHour(new Date().getHours());
 
   const months = useMemo(() => {
     const end = new Date(`${snapshot.periodEnd}T12:00:00`);
@@ -184,10 +222,11 @@ export function DashboardClient({ snapshot }: { snapshot: DashboardSnapshot }) {
     )
   );
 
-  const todayTx = snapshot.recentTransactions.slice(0, 4);
+  const todayTx = snapshot.recentTransactions.slice(0, 5);
   const quickPeople = snapshot.recentTransactions
     .filter((t) => t.kind === "expense")
-    .slice(0, 4);
+    .slice(0, 5);
+  const hotBudgets = snapshot.budgetAlerts.slice(0, 3);
 
   const isEmpty =
     snapshot.recentTransactions.length === 0 && !summary.hasMasterBudget;
@@ -198,7 +237,32 @@ export function DashboardClient({ snapshot }: { snapshot: DashboardSnapshot }) {
   };
 
   return (
-    <div className="space-y-4 cfm-enter">
+    <div className="space-y-5 cfm-enter">
+      <header className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <p className="text-sm font-medium text-[var(--text-muted)]">
+            {greeting}, {firstName}
+          </p>
+          <h1
+            id="main-content"
+            tabIndex={-1}
+            className="text-[1.7rem] sm:text-[1.9rem] font-extrabold tracking-tight mt-0.5"
+          >
+            Your money today
+          </h1>
+        </div>
+        <div className="flex items-center gap-2">
+          <Link href="/advisor" className="cfm-btn-secondary text-sm !min-h-[40px]">
+            <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+            Ask AI
+          </Link>
+          <button type="button" onClick={openNew} className="cfm-btn-primary text-sm !min-h-[40px]">
+            <Plus className="w-4 h-4" aria-hidden="true" />
+            Add
+          </button>
+        </div>
+      </header>
+
       {isEmpty && (
         <div className="cfm-card px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
@@ -207,7 +271,10 @@ export function DashboardClient({ snapshot }: { snapshot: DashboardSnapshot }) {
               Add a transfer, or load sample data to explore the board.
             </p>
             {seedMsg && (
-              <p role="status" className="text-xs font-medium text-[var(--accent-red)] mt-1">
+              <p
+                role="status"
+                className="text-xs font-medium text-[var(--accent-red)] mt-1"
+              >
                 {seedMsg}
               </p>
             )}
@@ -242,36 +309,81 @@ export function DashboardClient({ snapshot }: { snapshot: DashboardSnapshot }) {
         </div>
       )}
 
+      {/* Cashflow strip */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="cfm-stat cfm-stat-delay-1">
+          <span className="cfm-stat-label">
+            <TrendingUp className="w-3.5 h-3.5 text-[var(--positive)]" aria-hidden="true" />
+            Income
+          </span>
+          <span className="cfm-stat-value text-[var(--positive)]">
+            {formatCurrency(BigInt(summary.totalIncomeMinorStr), cur)}
+          </span>
+        </div>
+        <div className="cfm-stat cfm-stat-delay-2">
+          <span className="cfm-stat-label">
+            <TrendingDown className="w-3.5 h-3.5 text-[var(--negative)]" aria-hidden="true" />
+            Spent
+          </span>
+          <span className="cfm-stat-value text-[var(--negative)]">
+            {formatCurrency(BigInt(summary.totalExpenseMinorStr), cur)}
+          </span>
+        </div>
+        <div className="cfm-stat cfm-stat-delay-3">
+          <span className="cfm-stat-label">
+            <Wallet className="w-3.5 h-3.5" aria-hidden="true" />
+            Net
+          </span>
+          <span className="cfm-stat-value">
+            {formatCurrency(BigInt(summary.netBalanceMinorStr), cur)}
+          </span>
+        </div>
+        <div className="cfm-stat cfm-stat-delay-4">
+          <span className="cfm-stat-label">
+            <PieChart className="w-3.5 h-3.5" aria-hidden="true" />
+            Saved
+          </span>
+          <span className="cfm-stat-value">{Math.round(summary.savingsRatePct)}%</span>
+        </div>
+      </div>
+
       {/* Top bento */}
       <div className="grid gap-4 xl:grid-cols-[minmax(260px,0.9fr)_1.55fr]">
-        <article className="cfm-card-hero p-6 flex flex-col justify-between min-h-[268px]">
-          <div>
+        <article className="cfm-card-hero p-6 flex flex-col justify-between min-h-[280px] relative overflow-hidden">
+          <div
+            className="pointer-events-none absolute -right-8 -top-10 w-40 h-40 rounded-full bg-white/10 blur-2xl"
+            aria-hidden="true"
+          />
+          <div
+            className="pointer-events-none absolute -left-6 bottom-8 w-28 h-28 rounded-full bg-black/10 blur-xl"
+            aria-hidden="true"
+          />
+          <div className="relative">
             <p className="text-white/70 text-sm font-medium">Available balance</p>
-            <p
-              id="main-content"
-              tabIndex={-1}
-              className="mt-3 text-[2.35rem] sm:text-[2.75rem] font-extrabold tracking-tight leading-none"
-            >
+            <p className="mt-3 text-[2.35rem] sm:text-[2.75rem] font-extrabold tracking-tight leading-none">
               {formatCurrency(BigInt(summary.netBalanceMinorStr), cur)}
+            </p>
+            <p className="mt-3 text-xs text-white/55">
+              {snapshot.periodStart} → {snapshot.periodEnd}
             </p>
           </div>
 
-          <div className="grid grid-cols-2 gap-2 mt-8">
+          <div className="relative grid grid-cols-2 gap-2 mt-8">
             <button type="button" onClick={openNew} className="cfm-btn-ghost">
               <Send className="w-3.5 h-3.5" aria-hidden="true" />
               Send
             </button>
             <Link href="/transactions" className="cfm-btn-ghost">
               <ArrowDownLeft className="w-3.5 h-3.5" aria-hidden="true" />
-              Request
+              History
             </Link>
             <Link href="/budgets" className="cfm-btn-ghost">
-              <CreditCard className="w-3.5 h-3.5" aria-hidden="true" />
-              Cards
+              <Wallet className="w-3.5 h-3.5" aria-hidden="true" />
+              Budgets
             </Link>
             <Link href="/reports" className="cfm-btn-ghost">
               <PieChart className="w-3.5 h-3.5" aria-hidden="true" />
-              Analysis
+              Reports
             </Link>
           </div>
         </article>
@@ -279,7 +391,10 @@ export function DashboardClient({ snapshot }: { snapshot: DashboardSnapshot }) {
         <article className="cfm-card p-5 sm:p-6">
           <div className="flex flex-wrap items-start justify-between gap-3 mb-1">
             <div>
-              <p className="text-[1.85rem] sm:text-[2.15rem] font-extrabold tracking-tight leading-none">
+              <p className="text-xs font-semibold uppercase tracking-wide text-[var(--text-soft)]">
+                Spending
+              </p>
+              <p className="mt-1 text-[1.85rem] sm:text-[2.15rem] font-extrabold tracking-tight leading-none">
                 {formatCurrency(BigInt(summary.totalExpenseMinorStr), cur)}
               </p>
               <div
@@ -300,37 +415,100 @@ export function DashboardClient({ snapshot }: { snapshot: DashboardSnapshot }) {
                 ))}
               </div>
             </div>
-            <div className="flex items-center gap-2">
-              <button type="button" className="cfm-icon-btn" aria-label="Edit chart">
-                <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
-              </button>
-              <button type="button" className="cfm-icon-btn" aria-label="Filter">
-                <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
-              </button>
-            </div>
           </div>
 
           <SpendBars
             series={barData}
             active={highlighted}
             onSelect={setActiveBar}
+            currency={cur}
           />
         </article>
       </div>
+
+      {/* Budget pulse */}
+      {hotBudgets.length > 0 && (
+        <section className="space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="font-bold text-[0.95rem]">Budget pulse</h2>
+            <Link
+              href="/budgets"
+              className="text-xs font-semibold text-[var(--accent-red)]"
+            >
+              Manage
+            </Link>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-3">
+            {hotBudgets.map((b) => (
+              <article key={b.id} className="cfm-card p-4 space-y-2.5">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="font-semibold text-sm truncate">{b.name}</p>
+                    <p className="text-[11px] text-[var(--text-muted)] truncate">
+                      {b.categoryName}
+                    </p>
+                  </div>
+                  <span
+                    className={`text-sm font-extrabold tabular-nums ${
+                      b.isExceeded
+                        ? "text-[var(--negative)]"
+                        : b.isOverThreshold
+                          ? "text-amber-700"
+                          : "text-[var(--text-main)]"
+                    }`}
+                  >
+                    {b.utilizationPct}%
+                  </span>
+                </div>
+                <div className="h-2 rounded-full bg-[var(--bg-muted)] overflow-hidden">
+                  <div
+                    className={`h-full rounded-full transition-[width] duration-500 ${
+                      b.isExceeded
+                        ? "bg-rose-500"
+                        : b.isOverThreshold
+                          ? "bg-amber-500"
+                          : "bg-[var(--accent-red)]"
+                    }`}
+                    style={{ width: `${Math.min(100, b.utilizationPct)}%` }}
+                  />
+                </div>
+                <p className="text-xs text-[var(--text-muted)]">
+                  {formatCurrency(BigInt(b.spentMinorStr), cur)} of{" "}
+                  {formatCurrency(BigInt(b.limitMinorStr), cur)}
+                </p>
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* Middle row */}
       <div className="grid gap-4 lg:grid-cols-12">
         <article className="lg:col-span-3 cfm-card p-5">
           <div className="flex items-center justify-between mb-4">
             <h2 className="font-bold text-[0.95rem]">Savings goal</h2>
-            <Link href="/budgets" className="text-xs font-semibold text-[var(--accent-red)]">
+            <Link
+              href="/budgets"
+              className="text-xs font-semibold text-[var(--accent-red)]"
+            >
               Edit
             </Link>
           </div>
 
           <div className="relative w-[7.75rem] h-[7.75rem] mx-auto">
-            <svg viewBox="0 0 120 120" className="w-full h-full -rotate-90" aria-hidden="true">
-              <circle cx="60" cy="60" r="46" fill="none" stroke="var(--bg-muted)" strokeWidth="11" />
+            <svg
+              viewBox="0 0 120 120"
+              className="w-full h-full -rotate-90"
+              aria-hidden="true"
+            >
+              <circle
+                cx="60"
+                cy="60"
+                r="46"
+                fill="none"
+                stroke="var(--bg-muted)"
+                strokeWidth="11"
+              />
               <circle
                 cx="60"
                 cy="60"
@@ -340,6 +518,7 @@ export function DashboardClient({ snapshot }: { snapshot: DashboardSnapshot }) {
                 strokeWidth="11"
                 strokeLinecap="round"
                 strokeDasharray={`${(savingsPct / 100) * 2 * Math.PI * 46} ${2 * Math.PI * 46}`}
+                className="transition-[stroke-dasharray] duration-700"
               />
             </svg>
             <div className="absolute inset-0 grid place-items-center">
@@ -356,7 +535,9 @@ export function DashboardClient({ snapshot }: { snapshot: DashboardSnapshot }) {
             </div>
             <div className="flex justify-between gap-3">
               <dt className="text-[var(--text-muted)]">Saved</dt>
-              <dd className="font-semibold">{formatCurrency(savingsCurrent, cur)}</dd>
+              <dd className="font-semibold">
+                {formatCurrency(savingsCurrent, cur)}
+              </dd>
             </div>
           </dl>
         </article>
@@ -364,7 +545,10 @@ export function DashboardClient({ snapshot }: { snapshot: DashboardSnapshot }) {
         <article className="lg:col-span-4 cfm-card p-5">
           <div className="flex items-center justify-between mb-4">
             <h2 className="font-bold text-[0.95rem]">Categories</h2>
-            <Link href="/reports" className="text-xs font-semibold text-[var(--accent-red)]">
+            <Link
+              href="/reports"
+              className="text-xs font-semibold text-[var(--accent-red)]"
+            >
               See all
             </Link>
           </div>
@@ -376,15 +560,22 @@ export function DashboardClient({ snapshot }: { snapshot: DashboardSnapshot }) {
                 <li className="text-sm text-[var(--text-muted)]">No categories yet</li>
               ) : (
                 snapshot.topCategories.slice(0, 4).map((cat, i) => (
-                  <li key={cat.categoryId} className="flex items-center justify-between gap-2 text-sm">
+                  <li
+                    key={cat.categoryId}
+                    className="flex items-center justify-between gap-2 text-sm"
+                  >
                     <span className="flex items-center gap-2 min-w-0">
                       <span
                         className="w-2 h-2 rounded-full shrink-0"
-                        style={{ backgroundColor: cat.color || DONUT[i % DONUT.length] }}
+                        style={{
+                          backgroundColor: cat.color || DONUT[i % DONUT.length],
+                        }}
                       />
                       <span className="truncate">{cat.name}</span>
                     </span>
-                    <span className="font-bold tabular-nums shrink-0">{cat.percentage}%</span>
+                    <span className="font-bold tabular-nums shrink-0">
+                      {cat.percentage}%
+                    </span>
                   </li>
                 ))
               )}
@@ -394,8 +585,11 @@ export function DashboardClient({ snapshot }: { snapshot: DashboardSnapshot }) {
 
         <article className="lg:col-span-5 cfm-card p-5">
           <div className="flex items-center justify-between mb-2">
-            <h2 className="font-bold text-[0.95rem]">Today</h2>
-            <Link href="/transactions" className="text-xs font-semibold text-[var(--accent-red)]">
+            <h2 className="font-bold text-[0.95rem]">Recent</h2>
+            <Link
+              href="/transactions"
+              className="text-xs font-semibold text-[var(--accent-red)]"
+            >
               All
             </Link>
           </div>
@@ -427,7 +621,9 @@ export function DashboardClient({ snapshot }: { snapshot: DashboardSnapshot }) {
                       )}
                     </span>
                     <span className="flex-1 min-w-0">
-                      <span className="block font-semibold text-sm truncate">{tx.title}</span>
+                      <span className="block font-semibold text-sm truncate">
+                        {tx.title}
+                      </span>
                       <span className="block text-xs text-[var(--text-muted)] truncate">
                         {tx.categoryName}
                       </span>
@@ -474,7 +670,9 @@ export function DashboardClient({ snapshot }: { snapshot: DashboardSnapshot }) {
           </button>
 
           {quickPeople.length === 0 ? (
-            <p className="text-sm text-[var(--text-muted)]">Recent payees show up here</p>
+            <p className="text-sm text-[var(--text-muted)]">
+              Recent payees show up here
+            </p>
           ) : (
             quickPeople.map((tx) => (
               <button
@@ -488,7 +686,7 @@ export function DashboardClient({ snapshot }: { snapshot: DashboardSnapshot }) {
                 title={tx.title}
               >
                 <span
-                  className="w-14 h-14 rounded-full grid place-items-center text-white text-sm font-bold"
+                  className="w-14 h-14 rounded-full grid place-items-center text-white text-sm font-bold ring-2 ring-white shadow-sm"
                   style={{ backgroundColor: tx.categoryColor || "#171717" }}
                 >
                   {tx.title.slice(0, 2).toUpperCase()}
