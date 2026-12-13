@@ -276,7 +276,7 @@ export async function runEthicalRagAdvisor(
     user_metadata?: Record<string, unknown>;
   },
   rawQuestion: string,
-  options?: { month?: string; refreshKnowledge?: boolean }
+  options?: { month?: string; refreshKnowledge?: boolean; pagePath?: string }
 ): Promise<AdvisorTurnResponse> {
   const startedAt = Date.now();
   const env = getServerEnv();
@@ -328,46 +328,21 @@ export async function runEthicalRagAdvisor(
   // 3. Deterministic PII Scrubbing Gate
   const redaction = redactPii(rawQuestion.trim());
 
-  // 4. Sync live summary; skip long finance-guide RAG for simple spend Qs
-  //    (those guides make the model copy formal "verified metrics" prose)
+  // 4. Sync knowledge + build rich DB ledger context for the bot
   await syncAndEmbedKnowledge(authUser.id, snapshot);
+  const { buildBotLedgerContext } = await import("./bot-context");
+  const ledger = await buildBotLedgerContext(authUser.id, snapshot);
 
-  const askSimpleMetrics =
-    /\b(overspend|spending|spent|expense|budget|save|saving|income|net|burn|how.*(money|go|expense|spend))\b/i.test(
+  const askMoneyFacts =
+    /\b(overspend|spending|spent|expense|budget|save|saving|income|net|burn|subscription|subs|most|biggest|where|how.*(money|go|expense|spend))\b/i.test(
       redaction.redactedText
     );
 
-  const retrieved = askSimpleMetrics
+  const retrieved = askMoneyFacts
     ? []
     : await retrieveHybridContext(authUser.id, redaction.redactedText, 3);
 
-  const cur = snapshot.profile.preferredCurrency;
-  const monthLabel = new Date(
-    `${snapshot.periodStart}T12:00:00Z`
-  ).toLocaleString("en", { month: "short", year: "numeric", timeZone: "UTC" });
-
-  const verifiedMetrics = {
-    currency: cur,
-    month: monthLabel,
-    income: formatCurrency(BigInt(snapshot.summary.totalIncomeMinorStr), cur),
-    spent: formatCurrency(BigInt(snapshot.summary.totalExpenseMinorStr), cur),
-    net: formatCurrency(BigInt(snapshot.summary.netBalanceMinorStr), cur),
-    budget: snapshot.summary.hasMasterBudget
-      ? formatCurrency(BigInt(snapshot.summary.masterBudgetMinorStr), cur)
-      : null,
-    budgetUsedPct: snapshot.summary.budgetUtilizationPct,
-    savingsRatePct: snapshot.summary.savingsRatePct,
-    topCategories: snapshot.topCategories.slice(0, 3).map((c) => ({
-      name: c.name,
-      pct: c.percentage,
-      amount: formatCurrency(BigInt(c.amountMinorStr), cur),
-    })),
-    topAlerts: snapshot.budgetAlerts.slice(0, 3).map((b) => ({
-      name: b.name,
-      usedPct: b.utilizationPct,
-      left: formatCurrency(BigInt(b.remainingMinorStr), cur),
-    })),
-  };
+  const verifiedMetrics = ledger;
 
   const contextBlock = retrieved
     .slice(0, 2)
@@ -377,19 +352,27 @@ export async function runEthicalRagAdvisor(
     )
     .join("\n\n");
 
+  const pageHint = options?.pagePath
+    ? `User is currently on app page: ${options.pagePath}.`
+    : "";
+
   const systemPrompt = [
-    `You are Cash bot — a friendly CashFlowMate chat buddy (${env.AI_PROMPT_VERSION}).`,
-    "Talk like WhatsApp: short, warm, plain English (or Singlish if the user does).",
-    "NEVER write: \"Based on your verified financial metrics\", full date ranges, or essay openings.",
-    "Use ONLY METRICS numbers. Never invent amounts.",
-    "Answer in ≤3 short sentences. Always finish every sentence with a full amount (e.g. LKR 12,500.00), never end on \"LKR\" alone.",
-    "Example good reply: \"Yep — you're running hot in Dec. Spent LKR 35,806.14 so far, with no master budget set. Biggest slice is transfers.\"",
-    "Example bad reply: \"Based on your verified financial metrics for the period of December 1…\"",
+    `You are Cash bot — a tiny chat buddy inside CashFlowMate (${env.AI_PROMPT_VERSION}).`,
+    "WhatsApp style: warm, short, complete answers. Singlish OK if user uses it.",
+    "Use ONLY LEDGER_JSON (live DB). Never invent amounts or categories.",
+    "Never say \"verified financial metrics\" or paste full date ranges.",
+    "Never leave a hanging line like \"where\" / \"2. Category:\" — every bullet must be \"Name — LKR x,xxx.xx\".",
+    "If asked about subscriptions, use LEDGER_JSON.subscriptions + subscriptionTotal (even if category is Entertainment).",
+    "If asked where money went / biggest expenses, use topExpenses and topCategories with full amounts.",
+    "Max 4 short lines. Always finish sentences.",
     "No investment / tax-evasion advice.",
-  ].join("\n");
+    pageHint,
+  ]
+    .filter(Boolean)
+    .join("\n");
 
   const userPrompt = [
-    "METRICS_JSON:",
+    "LEDGER_JSON:",
     JSON.stringify(verifiedMetrics),
     contextBlock ? `\nTIPS:\n${contextBlock}` : "",
     "",
@@ -402,7 +385,7 @@ export async function runEthicalRagAdvisor(
       { role: "system", content: systemPrompt },
       { role: "user", content: userPrompt },
     ],
-    { temperature: 0.35, maxTokens: 320 }
+    { temperature: 0.3, maxTokens: 420 }
   );
 
   const latencyMs = Date.now() - startedAt;
@@ -453,10 +436,18 @@ export async function runEthicalRagAdvisor(
 
 function sanitizeBotAnswer(
   raw: string,
-  metrics: { spent: string; income: string; net: string; month: string }
+  metrics: {
+    spent: string;
+    income: string;
+    net: string;
+    month: string;
+    topCategories?: Array<{ name: string; amount: string; pct: number }>;
+    topExpenses?: Array<{ title: string; amount: string }>;
+    subscriptions?: Array<{ title: string; amount: string }>;
+    subscriptionTotal?: string;
+  }
 ): string {
   let s = raw.trim();
-  // Strip formal report openings the model sometimes copies from old RAG
   s = s.replace(
     /^based on your (verified )?financial metrics[\s\S]*?,\s*/i,
     ""
@@ -465,25 +456,39 @@ function sanitizeBotAnswer(
     /^for the period of\s+\*?\*?[A-Za-z]+\s+\d{1,2},?\s+\d{4}\*?\*?\s+to\s+\*?\*?[A-Za-z]+\s+\d{1,2},?\s+\d{4}\*?\*?,?\s*/i,
     ""
   );
-  s = s.replace(
-    /^\*?\*?[A-Za-z]+\s+\d{1,2},?\s+\d{4}\*?\*?\s+to\s+\*?\*?[A-Za-z]+\s+\d{1,2},?\s+\d{4}\*?\*?,?\s*/i,
-    ""
-  );
-  // Fix truncated "You spent LKR"
-  if (/\b(spent|spending|expense[sd]?)\b.*\b(LKR|Rs\.?|USD|EUR|GBP|INR)\s*$/i.test(s)) {
-    s = `${s.replace(/\s+(LKR|Rs\.?|USD|EUR|GBP|INR)\s*$/i, "")} ${metrics.spent}.`.replace(
-      /\s+/g,
-      " "
-    );
-  } else if (/\b(LKR|Rs\.?|USD|EUR|GBP|INR)\s*$/i.test(s)) {
-    s = `${s.trim()} ${metrics.spent}`.replace(
-      /(LKR|Rs\.?|USD|EUR|GBP|INR)\s+\1/i,
-      "$1"
-    );
-    if (!/\d/.test(s.slice(-12))) {
-      s = `In ${metrics.month} you spent ${metrics.spent} (income ${metrics.income}, net ${metrics.net}).`;
+
+  // Truncated currency / hanging "where"
+  if (/\b(LKR|Rs\.?|USD|EUR|GBP|INR)\s*$/i.test(s) || /\bwhere\s*$/i.test(s)) {
+    const top = metrics.topCategories?.[0];
+    s = top
+      ? `Biggest drain is ${top.name} at ${top.amount} (${top.pct}%). Total spent ${metrics.spent}.`
+      : `This month you've spent ${metrics.spent} (income ${metrics.income}, net ${metrics.net}).`;
+  }
+
+  // Hanging numbered category line: "2. Freelance & Business:"
+  if (/^\d+\.\s+.+:\s*$/m.test(s) || /:\s*$/.test(s.split("\n").pop() || "")) {
+    const lines = (metrics.topExpenses || metrics.topCategories || [])
+      .slice(0, 3)
+      .map((item, i) => {
+        if ("title" in item) return `${i + 1}. ${item.title} — ${item.amount}`;
+        return `${i + 1}. ${item.name} — ${item.amount}`;
+      });
+    if (lines.length) {
+      s = `Your biggest expenses:\n${lines.join("\n")}`;
     }
   }
+
+  // Empty / wrong subscription denial when we have subs in ledger
+  if (
+    /no specific subscription|aren't showing|not showing up/i.test(s) &&
+    (metrics.subscriptions?.length ?? 0) > 0
+  ) {
+    const lines = metrics.subscriptions!.slice(0, 5).map(
+      (x) => `• ${x.title} — ${x.amount}`
+    );
+    s = `Subscriptions this month (~${metrics.subscriptionTotal}):\n${lines.join("\n")}`;
+  }
+
   if (!s || s.length < 8) {
     s = `In ${metrics.month}: spent ${metrics.spent}, income ${metrics.income}, net ${metrics.net}.`;
   }

@@ -1,4 +1,6 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
+import { MessageCircle, Sparkles } from "lucide-react";
 import { requireAuthenticatedUser } from "@/lib/supabase/server";
 import {
   computeCalendarMonthWindow,
@@ -6,11 +8,9 @@ import {
   getDashboardSnapshot,
 } from "@/lib/finance/queries";
 import { formatCurrency } from "@/lib/finance/money";
-import { getUserAiAuditHistory } from "@/lib/ai/rag-engine";
-import { AdvisorClient } from "@/components/workspace/AdvisorClient";
 
 export const metadata = {
-  title: "Money chat",
+  title: "Cash bot",
 };
 
 export default async function AdvisorPage() {
@@ -21,59 +21,51 @@ export default async function AdvisorPage() {
   const now = new Date();
   const monthKey = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}`;
   const window = computeCalendarMonthWindow(monthKey)!;
-
-  const [history, snapshot] = await Promise.all([
-    getUserAiAuditHistory(profile.id),
-    getDashboardSnapshot(user, {
-      from: window.periodStart,
-      to: window.periodEnd,
-    }),
-  ]);
-
+  const snapshot = await getDashboardSnapshot(user, {
+    from: window.periodStart,
+    to: window.periodEnd,
+  });
   const cur = snapshot.profile.preferredCurrency;
-  const monthLabel = new Date(`${window.periodStart}T12:00:00Z`).toLocaleString(
-    "en",
-    { month: "short", year: "numeric", timeZone: "UTC" }
+  const spent = formatCurrency(
+    BigInt(snapshot.summary.totalExpenseMinorStr),
+    cur
   );
 
   return (
-    <AdvisorClient
-      profile={profile}
-      initialHistory={history.logs.map((l) => ({
-        traceId: l.traceId,
-        promptVersion: l.promptVersion,
-        modelId: l.modelId,
-        queryRedacted: l.queryRedacted,
-        piiRedactedCount: l.piiRedactedCount,
-        retrievedSources: l.retrievedSources,
-        responsePreview: l.responsePreview,
-        inputTokens: l.inputTokens,
-        outputTokens: l.outputTokens,
-        latencyMs: l.latencyMs,
-        userFeedback: l.userFeedback,
-        createdAt: l.createdAt.toISOString(),
-      }))}
-      initialNotes={history.notes.map((n) => ({
-        id: n.id,
-        title: n.title,
-        content: n.content,
-        sourceType: n.sourceType,
-      }))}
-      liveMetrics={{
-        month: monthLabel,
-        monthKey,
-        currency: cur,
-        income: formatCurrency(
-          BigInt(snapshot.summary.totalIncomeMinorStr),
-          cur
-        ),
-        spent: formatCurrency(
-          BigInt(snapshot.summary.totalExpenseMinorStr),
-          cur
-        ),
-        net: formatCurrency(BigInt(snapshot.summary.netBalanceMinorStr), cur),
-        txCount: snapshot.recentTransactions.length,
-      }}
-    />
+    <div className="max-w-lg space-y-5 cfm-enter">
+      <div className="flex items-center gap-3">
+        <span className="w-11 h-11 rounded-2xl bg-[var(--accent-yellow)] text-[#171717] grid place-items-center">
+          <Sparkles className="w-5 h-5" aria-hidden="true" />
+        </span>
+        <div>
+          <h1
+            id="main-content"
+            tabIndex={-1}
+            className="text-2xl font-extrabold tracking-tight"
+          >
+            Cash bot
+          </h1>
+          <p className="text-sm text-[var(--text-muted)]">
+            Reads your live ledger (DB) while you browse the app.
+          </p>
+        </div>
+      </div>
+
+      <section className="cfm-card p-5 space-y-3">
+        <p className="text-sm leading-relaxed text-[var(--text-muted)]">
+          Use the small chat bubble at the bottom-right on any page. It loads
+          this month&apos;s spending from your database — categories, top
+          expenses, and subscriptions — then answers in short chat style.
+        </p>
+        <p className="text-sm font-semibold">
+          This month spent: {spent}
+          {!profile.aiConsentEnabled ? " · enable the bot in the bubble first" : ""}
+        </p>
+        <Link href="/dashboard" className="cfm-btn-primary text-sm inline-flex">
+          <MessageCircle className="w-4 h-4" aria-hidden="true" />
+          Back to Home &amp; open the bubble
+        </Link>
+      </section>
+    </div>
   );
 }

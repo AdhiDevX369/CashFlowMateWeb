@@ -41,7 +41,7 @@ const serverEnvSchema = publicEnvSchema.extend({
     .min(1)
     .default("openai/text-embedding-3-small"),
   AI_RATE_LIMIT_PER_HOUR: z.coerce.number().int().positive().default(30),
-  AI_PROMPT_VERSION: z.string().min(1).default("v2.1.0"),
+  AI_PROMPT_VERSION: z.string().min(1).default("v2.2.0"),
 });
 
 function stripSlash(u: string): string {
@@ -164,6 +164,6 @@ export function getServerEnv() {
       process.env.OPENROUTER_EMBEDDING_MODEL?.trim() ||
       "openai/text-embedding-3-small",
     AI_RATE_LIMIT_PER_HOUR: process.env.AI_RATE_LIMIT_PER_HOUR || "30",
-    AI_PROMPT_VERSION: process.env.AI_PROMPT_VERSION || "v2.1.0",
+    AI_PROMPT_VERSION: process.env.AI_PROMPT_VERSION || "v2.2.0",
   });
 }

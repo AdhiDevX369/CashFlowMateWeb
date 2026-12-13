@@ -17,6 +17,7 @@ import {
   Bell,
 } from "lucide-react";
 import type { CategoryDTO, UserWorkspaceProfile } from "@/lib/finance/queries";
+import { CashBotWidget } from "./CashBotWidget";
 
 const NAV_ITEMS = [
   { href: "/dashboard", label: "Home", icon: Home },
@@ -305,13 +306,15 @@ export function AppShell({
         <main
           className={`flex-1 w-full transition-opacity duration-150 ${
             isAdvisor
-              ? "px-0 sm:px-0 pb-0 pt-0 max-w-none min-h-0 flex flex-col"
+              ? "px-4 sm:px-6 xl:px-8 pb-8 pt-3 max-w-[1180px]"
               : "px-4 sm:px-6 xl:px-8 pb-8 pt-3 max-w-[1180px]"
           } ${isNavigating ? "opacity-60" : "opacity-100"}`}
         >
           {children}
         </main>
       </div>
+
+      <CashBotWidget profile={profile} />
     </div>
   );
 }

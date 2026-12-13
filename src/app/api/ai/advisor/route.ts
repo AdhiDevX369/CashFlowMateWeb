@@ -16,6 +16,7 @@ const requestSchema = z.object({
     .regex(/^\d{4}-\d{2}$/)
     .optional(),
   refresh: z.boolean().optional(),
+  pagePath: z.string().max(200).optional(),
 });
 
 export async function POST(request: NextRequest) {
@@ -46,6 +47,7 @@ export async function POST(request: NextRequest) {
     const result = await runEthicalRagAdvisor(user, parsed.data.question, {
       month: parsed.data.month,
       refreshKnowledge: parsed.data.refresh === true,
+      pagePath: parsed.data.pagePath,
     });
     return NextResponse.json(result, { status: 200 });
   } catch (err) {
